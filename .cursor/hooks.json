@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      { "command": "python3 scripts/agent_hooks/hooks.py guard --agent cursor", "timeout": 30 }
+    ],
+    "afterFileEdit": [
+      { "command": "python3 scripts/agent_hooks/hooks.py format --agent cursor", "timeout": 120 }
+    ],
+    "stop": [
+      { "command": "python3 scripts/agent_hooks/hooks.py check --agent cursor", "timeout": 900, "loop_limit": 1 }
+    ]
+  }
+}

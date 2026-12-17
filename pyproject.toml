@@ -1,0 +1,78 @@
+[project]
+name = "ocr-utils-2"
+version = "0.1.0"
+description = "Utilities for OCR pipelines."
+readme = "README.md"
+authors = [
+    { name = "Felix Neko", email = "felix-neko@list.ru" }
+]
+requires-python = ">=3.11,<3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "mypy",
+    "pre-commit",
+    "pytest",
+    "pytest-cov",
+    "ruff",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.19,<0.13.0"]
+build-backend = "uv_build"
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "N",    # pep8-naming
+    "B",    # flake8-bugbear
+    "UP",   # pyupgrade
+    "SIM",  # flake8-simplify
+    "PT",   # flake8-pytest-style
+    "RUF",  # ruff-specific
+]
+
+[tool.ruff.lint.isort]
+# Sections: stdlib / third-party / first-party (ocr_utils_2) / local, separated by blank lines.
+known-first-party = ["ocr_utils_2"]
+force-sort-within-sections = true
+lines-between-types = 0
+
+[tool.ruff.format]
+quote-style = "double"
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+files = ["src", "tests", "scripts"]
+warn_unreachable = true
+
+# ---------------------------------------------------------------- pytest
+# NB: do NOT add --cov to addopts: coverage hooks sys.settrace and breaks PyCharm breakpoints.
+# Run coverage explicitly: `uv run pytest --cov`.
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+xfail_strict = true
+
+[tool.coverage.run]
+source = ["ocr_utils_2"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]

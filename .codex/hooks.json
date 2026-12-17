@@ -1,0 +1,41 @@
+{
+  "description": "ocr_utils_2 project hooks: all logic lives in scripts/agent_hooks/hooks.py (see AGENTS.md).",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|apply_patch|Edit|Write)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent_hooks/hooks.py\" guard --agent codex",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(apply_patch|Edit|Write)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent_hooks/hooks.py\" format --agent codex",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent_hooks/hooks.py\" check --agent codex",
+            "timeout": 900,
+            "statusMessage": "Running ruff, mypy and pytest"
+          }
+        ]
+      }
+    ]
+  }
+}

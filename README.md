@@ -1,1 +1,73 @@
 # ocr_utils_2
+
+Утилиты для OCR-пайплайнов. Python 3.11, [uv](https://docs.astral.sh/uv/), src-layout, pytest, ruff, mypy (strict).
+
+## Быстрый старт
+
+```bash
+uv sync                           # создаёт .venv (Python 3.11), ставит пакет editable + dev-зависимости
+uv run pre-commit install         # git-хук: ruff + mypy на каждый коммит
+uv run pytest                     # тесты
+```
+
+| Задача | Команда |
+|---|---|
+| Тесты | `uv run pytest` |
+| Покрытие | `uv run pytest --cov` |
+| Линтер (+автоисправление, сортировка импортов) | `uv run ruff check --fix .` |
+| Форматирование (120 символов) | `uv run ruff format .` |
+| Типы | `uv run mypy` |
+| Всё сразу | `uv run pre-commit run --all-files` |
+| Зависимость | `uv add <pkg>` / `uv add --dev <pkg>` |
+
+Импорты сортирует ruff: блоки stdlib / внешние пакеты / `ocr_utils_2`, разделённые пустой строкой.
+
+## Структура
+
+```
+src/ocr_utils_2/       код библиотеки
+tests/                 тесты pytest (conftest.py, данные — в tests/data/)
+scripts/agent_hooks/   общие хуки для ИИ-агентов
+AGENTS.md              инструкции для ИИ-агентов (единый источник правды)
+```
+
+## PyCharm и интерактивная отладка
+
+Каталог `.idea/` в git не попадает, поэтому на новой машине нужно один раз:
+
+1. **Settings → Python Interpreter → Add Interpreter → Add Local Interpreter → uv**
+   (или *Select existing* → `<проект>/.venv/bin/python`) после `uv sync`.
+2. ПКМ по `src` → **Mark Directory as → Sources Root**, по `tests` → **Test Sources Root**;
+   `.venv`, `.mypy_cache`, `.ruff_cache`, `.pytest_cache` → **Excluded**.
+3. **Settings → Tools → Python Integrated Tools**: Default test runner — pytest, Docstring format — Google.
+
+Тесты отлаживаются из гаттера (зелёная стрелка → *Debug*). В `addopts` pytest намеренно **нет `--cov`**:
+coverage перехватывает `sys.settrace`, и брейкпоинты перестают срабатывать. Покрытие запускается отдельно:
+`uv run pytest --cov`.
+
+## ИИ-агенты
+
+Все агенты читают [`AGENTS.md`](AGENTS.md), а агент-специфичные файлы только ссылаются на него:
+
+| Агент | Инструкции | Навыки (skills) | Хуки |
+|---|---|---|---|
+| Claude Code | `CLAUDE.md` → `@AGENTS.md` | `.claude/skills` → симлинк на `.agents/skills` | `.claude/settings.json` |
+| Codex | `AGENTS.md` | `.agents/skills` | `.codex/hooks.json` |
+| Antigravity | `AGENTS.md` | `.agents/skills` | `.agents/hooks.json` |
+| OpenCode | `AGENTS.md` | `.agents/skills` | `.opencode/plugins/agent-hooks.js` |
+| Cursor | `AGENTS.md` | `.agents/skills` | `.cursor/hooks.json` |
+| Gemini CLI | `.gemini/settings.json` → `AGENTS.md` | — | — |
+| GitHub Copilot | `AGENTS.md`, `.github/copilot-instructions.md` | `.agents/skills` | — |
+
+Навыки (`.agents/skills/*/SKILL.md`): `run-checks`, `add-dependency`, `write-tests`, `new-module`.
+Субагенты Claude Code (`.claude/agents/`): `code-reviewer`, `test-writer`.
+
+Хуки всех агентов вызывают один скрипт `scripts/agent_hooks/hooks.py` (тесты — `tests/test_agent_hooks.py`):
+
+- **guard** (перед командой или правкой) — блокирует установку через pip, ручное создание venv, правку `uv.lock`
+  и `.venv/`, force-push и `rm -rf` по `/`, `~`, `..`;
+- **format** (после правки) — `ruff check --fix` и `ruff format` на изменённых `.py`;
+- **check** (в конце хода агента) — ruff, mypy и pytest; при ошибке результат возвращается агенту на доработку.
+  Если код с прошлого успешного прогона не менялся, проверка пропускается.
+
+Codex и Antigravity запускают проектные хуки только после того, как проекту доверяют (в Codex — команда `/hooks`).
