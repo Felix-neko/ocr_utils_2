@@ -1,4 +1,4 @@
-"""Shared pytest fixtures."""
+"""Общие фикстуры pytest."""
 
 from pathlib import Path
 
@@ -9,5 +9,5 @@ TESTS_DIR = Path(__file__).parent
 
 @pytest.fixture(scope="session")
 def data_dir() -> Path:
-    """Directory with static test data (images, expected outputs, ...)."""
+    """Каталог статических тестовых данных (изображения, ожидаемые результаты, ...)."""
     return TESTS_DIR / "data"

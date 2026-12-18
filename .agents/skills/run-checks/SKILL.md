@@ -1,36 +1,38 @@
 ---
 name: run-checks
-description: Run the project's full quality gate (ruff lint, ruff format, mypy strict, pytest) and fix failures. Use before declaring any code change done, or when asked to "check", "lint", "verify" or "make CI green".
+description: Запустить полный набор проверок проекта (ruff lint, ruff format, mypy strict, pytest) и исправить ошибки. Использовать перед тем, как объявить любое изменение кода готовым, или по просьбе «проверь», «прогони проверки», «прогони линтер», «сделай CI зелёным», check, lint, verify, make CI green.
 ---
 
-# Run checks
+# Запустить проверки
 
-Run from the repository root, in this order (cheap → expensive), and fix each stage before moving on:
+Запускайте из корня репозитория в этом порядке (от дешёвых к дорогим) и исправляйте каждый этап, прежде чем переходить
+к следующему:
 
 ```bash
-uv run ruff check --fix .      # lint + import sorting, autofix what is safe
-uv run ruff format .           # formatting (line length 120)
-uv run mypy                    # strict type checking of src/, tests/, scripts/
-uv run pytest                  # test suite
+uv run ruff check --fix .      # линтер + сортировка импортов, безопасное автоисправление
+uv run ruff format .           # форматирование (длина строки 120)
+uv run mypy                    # строгая проверка типов в src/, tests/, scripts/
+uv run pytest                  # набор тестов
 ```
 
-Or everything at once (same as the Definition of Done in AGENTS.md):
+Или всё сразу (то же, что в критериях готовности в AGENTS.md):
 
 ```bash
 uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
 ```
 
-## Fixing typical failures
+## Как исправлять типичные ошибки
 
-- **I001 (unsorted imports)** — run `uv run ruff check --fix .`; blocks must be stdlib / third-party /
-  `ocr_utils_2`, separated by blank lines.
-- **E501 (line too long)** — run `ruff format` first; if a string/comment is still too long, split it.
-- **mypy `Missing type parameters` / `no-untyped-def`** — add full annotations; do not add `# type: ignore`
-  without an error code and a reason (`# type: ignore[import-untyped]  # lib has no stubs`).
-- **mypy `import-untyped` for a third-party lib** — first try installing stubs (`uv add --dev types-<lib>`),
-  otherwise add a `[[tool.mypy.overrides]]` section for that module in `pyproject.toml`.
-- **pytest failure** — rerun only the failing test with `uv run pytest tests/path.py::test_name -x -vv`;
-  fix the code, not the test, unless the test is wrong.
+- **I001 (неотсортированные импорты)** — запустите `uv run ruff check --fix .`; блоки должны идти в порядке
+  stdlib / сторонние / `ocr_utils_2` и разделяться пустыми строками.
+- **E501 (слишком длинная строка)** — сначала запустите `ruff format`; если строковый литерал или комментарий всё ещё
+  слишком длинный, разбейте его.
+- **mypy `Missing type parameters` / `no-untyped-def`** — добавьте полные аннотации; не ставьте `# type: ignore`
+  без кода ошибки и причины (`# type: ignore[import-untyped]  # lib has no stubs`).
+- **mypy `import-untyped` для сторонней библиотеки** — сначала попробуйте установить стабы
+  (`uv add --dev types-<lib>`), иначе добавьте для этого модуля секцию `[[tool.mypy.overrides]]` в `pyproject.toml`.
+- **Падение pytest** — перезапустите только упавший тест: `uv run pytest tests/path.py::test_name -x -vv`;
+  исправляйте код, а не тест, если только сам тест не ошибочен.
 
-Never "fix" a failure by disabling a rule globally, deleting a test, or adding `--cov`/`-p no:` hacks
-to `addopts` without the user's consent. Coverage report on demand: `uv run pytest --cov`.
+Никогда не «чините» ошибку глобальным отключением правила, удалением теста или добавлением в `addopts` хаков вроде
+`--cov`/`-p no:` без согласия пользователя. Отчёт о покрытии по запросу: `uv run pytest --cov`.

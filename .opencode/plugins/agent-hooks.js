@@ -1,6 +1,6 @@
-// OpenCode (v2 plugin API) adapter for the shared agent hooks: scripts/agent_hooks/hooks.py (see AGENTS.md).
-// - execute.before: block forbidden shell commands / edits (throwing turns the call into a tool error)
-// - execute.after:  ruff fix + format of edited Python files
+// Адаптер OpenCode (plugin API v2) для общих хуков агентов: scripts/agent_hooks/hooks.py (см. AGENTS.md).
+// - execute.before: блокирует запрещённые shell-команды / правки (исключение превращает вызов в ошибку инструмента)
+// - execute.after:  ruff fix + format изменённых Python-файлов
 import { spawnSync } from "node:child_process"
 import path from "node:path"
 
@@ -11,7 +11,7 @@ const EDIT_TOOLS = new Set(["edit", "write", "multiedit", "patch"])
 
 const toolName = (name) => ALIASES.get(String(name).toLowerCase()) ?? String(name).toLowerCase()
 
-// Translate OpenCode tool input into the payload shape hooks.py understands.
+// Преобразует входные данные инструмента OpenCode в формат payload, понятный hooks.py.
 function toPayload(tool, input = {}) {
   const name = toolName(tool)
   if (name === "shell") return { command: input.command ?? input.cmd, cwd: input.cwd ?? input.workdir ?? ROOT }

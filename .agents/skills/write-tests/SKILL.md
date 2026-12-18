@@ -1,21 +1,23 @@
 ---
 name: write-tests
-description: Write or extend pytest tests following this project's conventions (fixtures, parametrize, tmp_path, tests/data). Use when adding a feature, fixing a bug (regression test first), or when asked to improve test coverage.
+description: Написать или дополнить тесты pytest по соглашениям проекта (фикстуры, parametrize, tmp_path, tests/data). Использовать при добавлении функциональности, исправлении бага (сначала регрессионный тест) или когда просят улучшить покрытие («напиши тесты», «покрой тестами», write tests, test coverage).
 ---
 
-# Write tests
+# Написать тесты
 
-- Location: `tests/test_<module>.py` mirroring `src/ocr_utils_2/<module>.py`. No `__init__.py` in `tests/`.
-- Style: plain functions, plain `assert`, full type hints (`def test_x(tmp_path: Path) -> None:`).
-- Tables of cases → `@pytest.mark.parametrize("value, expected", [...])`, add `ids=` when cases are not obvious.
-- Errors → `with pytest.raises(ValueError, match="..."):`.
-- Files → `tmp_path`; static fixtures (sample images, expected text) → `tests/data/`, accessed via the
-  `data_dir` fixture from `tests/conftest.py`. Keep binary fixtures small (< 200 KB).
-- Shared setup → fixtures in `tests/conftest.py`, not module-level globals.
-- Things that need an external engine/binary → skip cleanly:
-  `pytest.importorskip("pytesseract")` or `@pytest.mark.skipif(shutil.which("tesseract") is None, reason=...)`.
-  Register any new marker in `[tool.pytest.ini_options] markers` (`--strict-markers` is on).
-- Bug fix workflow: write the failing test first, see it fail (`uv run pytest path::test -x`), then fix.
-- Tests must be independent and runnable one by one from PyCharm (the user debugs individual tests).
+- Расположение: `tests/test_<module>.py`, зеркально к `src/ocr_utils_2/<module>.py`. Никаких `__init__.py` в `tests/`.
+- Проверяйте поведение через публичный API; покрывайте обычные случаи, граничные случаи и ветки с ошибками.
+- Стиль: простые функции, простой `assert`, полные аннотации типов (`def test_x(tmp_path: Path) -> None:`).
+- Таблицы случаев → `@pytest.mark.parametrize("value, expected", [...])`; добавляйте `ids=`, если случаи неочевидны.
+- Ошибки → `with pytest.raises(ValueError, match="..."):`.
+- Файлы → `tmp_path`; статические фикстуры (примеры изображений, ожидаемый текст) → `tests/data/`, доступ через
+  фикстуру `data_dir` из `tests/conftest.py`. Бинарные фикстуры держите маленькими (< 200 КБ).
+- Общая подготовка → фикстуры в `tests/conftest.py`, а не глобальные переменные модуля.
+- Если нужен внешний движок или бинарник, тест должен корректно пропускаться:
+  `pytest.importorskip("pytesseract")` или `@pytest.mark.skipif(shutil.which("tesseract") is None, reason=...)`.
+  Каждый новый маркер регистрируйте в `[tool.pytest.ini_options] markers` (включён `--strict-markers`).
+- Порядок при исправлении бага: сначала напишите падающий тест, убедитесь, что он падает
+  (`uv run pytest path::test -x`), затем исправляйте.
+- Тесты должны быть независимыми и запускаться по одному из PyCharm (пользователь отлаживает отдельные тесты).
 
-Finish with the `run-checks` skill.
+В конце выполните навык `run-checks` и сообщите, какие тесты добавили.

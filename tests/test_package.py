@@ -1,4 +1,4 @@
-"""Smoke tests for the package itself."""
+"""Smoke-тесты самого пакета."""
 
 from pathlib import Path
 

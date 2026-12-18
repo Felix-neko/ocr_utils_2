@@ -1,25 +1,26 @@
 ---
 name: add-dependency
-description: Add, upgrade or remove a Python dependency with uv (runtime, dev or optional extra). Use whenever code needs a new third-party package or a package must be removed/upgraded.
+description: Добавить, обновить или удалить Python-зависимость через uv (runtime, dev или optional extra). Использовать всегда, когда коду нужен новый сторонний пакет либо пакет надо удалить или обновить («добавь зависимость», «поставь пакет», «обнови библиотеку», add/upgrade/remove dependency).
 ---
 
-# Add a dependency
+# Добавить зависимость
 
-1. Decide the kind of dependency:
-   - needed by library code at runtime → `uv add <pkg>`
-   - only for tests/tooling → `uv add --dev <pkg>`
-   - heavy/optional backend (e.g. an OCR engine) → `uv add --optional <extra> <pkg>`
-2. Prefer a lower bound only (`uv add "numpy>=2"`); uv writes it to `pyproject.toml` and updates `uv.lock`.
-3. If the package has no inline types, add stubs (`uv add --dev types-<pkg>`) or a mypy override:
+1. Определите вид зависимости:
+   - нужна коду библиотеки во время работы → `uv add <pkg>`
+   - нужна только для тестов и инструментов → `uv add --dev <pkg>`
+   - тяжёлый или необязательный бэкенд (например, OCR-движок) → `uv add --optional <extra> <pkg>`
+2. Предпочитайте только нижнюю границу версии (`uv add "numpy>=2"`); uv сам запишет её в `pyproject.toml` и обновит
+   `uv.lock`.
+3. Если в пакете нет встроенных типов, добавьте стабы (`uv add --dev types-<pkg>`) или исключение для mypy:
    ```toml
    [[tool.mypy.overrides]]
    module = ["somelib.*"]
    ignore_missing_imports = true
    ```
-4. Run the full gate (see the `run-checks` skill).
-5. Mention the new dependency and why it is needed in your summary to the user.
+4. Запустите полный набор проверок (см. навык `run-checks`).
+5. В итоговом сообщении пользователю назовите новую зависимость и объясните, зачем она нужна.
 
-Remove: `uv remove <pkg>` (add `--dev` / `--optional <extra>` as appropriate).
-Upgrade one package: `uv lock --upgrade-package <pkg> && uv sync`.
+Удалить: `uv remove <pkg>` (при необходимости с `--dev` / `--optional <extra>`).
+Обновить один пакет: `uv lock --upgrade-package <pkg> && uv sync`.
 
-Never use `pip install`, `uv pip install`, or edit `uv.lock` manually — hooks will block it.
+Никогда не используйте `pip install`, `uv pip install` и не правьте `uv.lock` вручную — хуки это заблокируют.

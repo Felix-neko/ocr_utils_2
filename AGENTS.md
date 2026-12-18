@@ -1,102 +1,122 @@
 # AGENTS.md
 
-Single source of truth for AI coding agents (Claude Code, Codex, OpenCode, Antigravity, Gemini CLI, Cursor,
-GitHub Copilot, ...). Agent-specific files (`CLAUDE.md`, `.claude/`, `.codex/`, `.cursor/`, `.gemini/`,
-`.opencode/`, `.github/copilot-instructions.md`) only point here — **edit this file, not them**.
+Единый источник правды для ИИ-агентов, пишущих код (Claude Code, Codex, OpenCode, Antigravity, Gemini CLI, Cursor,
+GitHub Copilot, ...). Агент-специфичные файлы (`CLAUDE.md`, `.claude/`, `.codex/`, `.cursor/`, `.gemini/`,
+`.opencode/`, `.github/copilot-instructions.md`) только ссылаются сюда — **правьте этот файл, а не их**.
 
-## Project
+## Проект
 
-`ocr_utils_2` — a Python library with utilities for OCR pipelines. Early stage: no runtime dependencies yet.
+`ocr_utils_2` — Python-библиотека с утилитами для OCR-пайплайнов. Ранняя стадия: runtime-зависимостей пока нет.
 
-- Python **3.11** only (`requires-python = ">=3.11,<3.12"`), managed by **uv** (`uv_build` backend).
-- `src` layout: package code in `src/ocr_utils_2/`, tests in `tests/`, test data in `tests/data/`.
-- The package is typed (`py.typed`), mypy runs in `strict` mode.
-- The developer uses **PyCharm with the interactive debugger** — keep code debugger-friendly (see below).
+- Только Python **3.11** (`requires-python = ">=3.11,<3.12"`), управление через **uv** (бэкенд `uv_build`).
+- `src`-layout: код пакета в `src/ocr_utils_2/`, тесты в `tests/`, тестовые данные в `tests/data/`.
+- Пакет типизирован (`py.typed`), mypy работает в режиме `strict`.
+- Разработчик пользуется **PyCharm с интерактивным отладчиком** — код должен быть удобен для отладки (см. ниже).
 
 ```
-src/ocr_utils_2/        library code (public API re-exported from __init__.py)
-tests/                  pytest suite; conftest.py holds shared fixtures (e.g. `data_dir`)
-tests/data/             small static test fixtures (images, expected outputs)
-scripts/agent_hooks/    hooks.py — shared hook logic for every AI agent (guard / format / check)
-.agents/skills/         canonical Agent Skills (SKILL.md); .claude/skills is a symlink to it
+src/ocr_utils_2/        код библиотеки (публичный API реэкспортируется из __init__.py)
+tests/                  набор тестов pytest; в conftest.py — общие фикстуры (например, `data_dir`)
+tests/data/             небольшие статические тестовые фикстуры (изображения, ожидаемые результаты)
+docs/                   справочные материалы проекта (например, `data_layout.md` — хранилище и ограничения дисков)
+scripts/agent_hooks/    hooks.py — общая логика хуков для всех ИИ-агентов (guard / format / check)
+scripts/git_hooks/      git-хуки, подключённые через pre-commit (вырезание подписей ИИ из сообщений коммитов)
+.agents/skills/         канонические Agent Skills (SKILL.md); .claude/skills — симлинк на эту папку
 ```
 
-## Commands
+## Команды
 
-Always go through `uv run` — never call `pip`, `python -m venv`, or a global `python`/`pytest`.
+Всегда через `uv run` — никогда не вызывайте `pip`, `python -m venv` или глобальные `python`/`pytest`.
 
-| Task | Command |
+| Задача | Команда |
 |---|---|
-| Install / sync env | `uv sync` |
-| Run tests | `uv run pytest` (one test: `uv run pytest tests/test_x.py::test_name`) |
-| Coverage | `uv run pytest --cov` |
-| Lint (+ autofix) | `uv run ruff check --fix .` |
-| Format | `uv run ruff format .` |
-| Type check | `uv run mypy` |
-| All pre-commit hooks | `uv run pre-commit run --all-files` |
-| Add runtime dep | `uv add <pkg>` |
-| Add dev dep | `uv add --dev <pkg>` |
+| Установить / синхронизировать окружение | `uv sync` |
+| Запустить тесты | `uv run pytest` (один тест: `uv run pytest tests/test_x.py::test_name`) |
+| Покрытие | `uv run pytest --cov` |
+| Линтер (+ автоисправление) | `uv run ruff check --fix .` |
+| Форматирование | `uv run ruff format .` |
+| Проверка типов | `uv run mypy` |
+| Все pre-commit-хуки | `uv run pre-commit run --all-files` |
+| Добавить runtime-зависимость | `uv add <pkg>` |
+| Добавить dev-зависимость | `uv add --dev <pkg>` |
 
-## Code style
+## Стиль кода
 
-- Line length **120**. Formatting is owned by `ruff format` — don't hand-format.
-- Imports are sorted by ruff (isort rules) into separate blocks divided by a blank line:
-  1. standard library, 2. third-party (external) packages, 3. first-party `ocr_utils_2`.
-  Use absolute imports (`from ocr_utils_2.x import y`), no relative imports across subpackages.
-- Full type hints on all functions (mypy `--strict`). Prefer `collections.abc` types, `X | None`,
-  built-in generics (`list[str]`). Avoid `Any` unless at an I/O boundary.
-- Google-style docstrings for public functions/classes; comments explain *why*, not *what*.
-- Prefer `pathlib.Path` over `os.path`; pure functions over hidden global state.
-- Never silently swallow exceptions; raise specific exceptions with useful messages.
+- Длина строки **120**. За форматирование отвечает `ruff format` — не форматируйте вручную.
+- Импорты сортирует ruff (правила isort) в отдельные блоки, разделённые пустой строкой:
+  1. стандартная библиотека, 2. сторонние (внешние) пакеты, 3. собственный пакет `ocr_utils_2`.
+  Используйте абсолютные импорты (`from ocr_utils_2.x import y`), без относительных импортов между подпакетами.
+- Полные аннотации типов у всех функций (mypy `--strict`). Предпочитайте типы из `collections.abc`, `X | None`,
+  встроенные дженерики (`list[str]`). Избегайте `Any`, кроме как на границе ввода-вывода.
+- Docstring'и в стиле Google для публичных функций/классов; комментарии объясняют *зачем*, а не *что*.
+- Предпочитайте `pathlib.Path` вместо `os.path`; чистые функции вместо скрытого глобального состояния.
+- Никогда не глушите исключения молча; выбрасывайте конкретные исключения с полезными сообщениями.
 
-## Debugger-friendly code (PyCharm)
+## Код, удобный для отладки (PyCharm)
 
-- Do **not** add `--cov` (or other tracing plugins) to pytest `addopts`: coverage hooks `sys.settrace` and
-  breaks breakpoints. Coverage is run explicitly with `uv run pytest --cov`.
-- Keep intermediate results in named local variables instead of giant one-liners — easier to inspect.
-- Keep tests runnable individually (no order dependencies, no shared mutable state between tests).
+- **Не** добавляйте `--cov` (и другие трассирующие плагины) в `addopts` pytest: coverage перехватывает
+  `sys.settrace` и ломает брейкпоинты. Покрытие запускается явно: `uv run pytest --cov`.
+- Храните промежуточные результаты в именованных локальных переменных вместо гигантских однострочников — их проще
+  смотреть в отладчике.
+- Тесты должны запускаться по отдельности (без зависимости от порядка, без общего изменяемого состояния между тестами).
 
-## Tests
+## Тесты
 
-- Every behaviour change or new function comes with a pytest test in `tests/` (`test_<module>.py`).
-- Plain `assert`, `@pytest.mark.parametrize` for tables of cases, `tmp_path` for files, fixtures in
-  `conftest.py`. Static fixtures go to `tests/data/` (keep them small; reference via the `data_dir` fixture).
-- Tests must not need network access or system-wide OCR engines unless marked and skipped when missing.
+- Каждое изменение поведения или новая функция сопровождается pytest-тестом в `tests/` (`test_<module>.py`).
+- Простой `assert`, `@pytest.mark.parametrize` для таблиц случаев, `tmp_path` для файлов, фикстуры в
+  `conftest.py`. Статические фикстуры кладутся в `tests/data/` (держите их маленькими; обращайтесь через фикстуру
+  `data_dir`).
+- Тесты не должны требовать доступа к сети или системных OCR-движков, если только они не помечены и не пропускаются
+  при их отсутствии.
 
-## Dependencies
+## Зависимости
 
-- Add/remove with `uv add` / `uv remove` (dev: `--dev`). **Never edit `uv.lock` by hand.** Commit `uv.lock`.
-- Keep runtime deps minimal; heavy optional engines belong in optional extras
+- Добавляйте/удаляйте через `uv add` / `uv remove` (dev: `--dev`). **Никогда не правьте `uv.lock` вручную.**
+  Коммитьте `uv.lock`.
+- Держите runtime-зависимости минимальными; тяжёлые опциональные движки — в optional extras
   (`uv add --optional <extra> <pkg>`).
 
-## Definition of Done
+## Критерии готовности (Definition of Done)
 
-A change is finished only when all of these pass:
+Изменение считается законченным, только когда всё это проходит:
 
 ```bash
 uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
 ```
 
-Agents with hook support run these automatically at the end of a turn (`scripts/agent_hooks/hooks.py check`).
+Агенты с поддержкой хуков запускают это автоматически в конце хода (`scripts/agent_hooks/hooks.py check`).
 
-## Guardrails (enforced by hooks where the agent supports them)
+## Ограничения (обеспечиваются хуками там, где агент их поддерживает)
 
-- No `pip install` / `uv pip install` / `python -m venv` — use `uv add` / `uv sync`.
-- No manual edits of `uv.lock` or files inside `.venv/`.
-- No force-push, no `rm -rf` of `/`, `~`, `..`. Do not commit or push unless the user asks.
-- Do not commit IDE files (`.idea/` is git-ignored) or secrets.
+- Никаких `pip install` / `uv pip install` / `python -m venv` — используйте `uv add` / `uv sync`.
+- Никаких ручных правок `uv.lock` и файлов внутри `.venv/`.
+- Никакого force-push, никакого `rm -rf` по `/`, `~`, `..`. Не коммитьте и не пушьте, пока пользователь не попросит.
+- Никаких прямых записей/правок в `/mnt/dump3/yandex_disk_linux_baby_zergling` (живой корень синхронизации
+  Яндекс.Диска; см. `docs/data_layout.md`). Изменения (например, проставление тегов ориентации RAF) должны идти через
+  сгенерированный скрипт вне Яндекс.Диска, который проверяет `yandex-disk status` после остановки демона
+  (см. навык `raf-orientation`).
+- Никаких `pgrep -f` / `pkill -f` без разрыва символьным классом (`[e]xiftool`) и никаких `while pgrep ...` — ждите
+  фоновые процессы по сохранённому `$PID` (`setsid ... & PID=$!`, `kill -0 "$PID"`).
+- Никакого рекурсивного поиска от `/` (`find /`, `grep -r ... /`, `rg ... /` упираются в 11 ТБ `/mnt/dump3`),
+  никакого `/mnt/SYSTEM` в неверном регистре (используйте строчное `/mnt/system`) и никакого `rm` для `*.sqlite`
+  или `~/Projects/mts_markup`.
+- Не коммитьте файлы IDE (`.idea/` в git-ignore) и секреты.
+- Сообщения коммитов пишите на русском: короткий заголовок, пустая строка, затем список изменений. Имена файлов,
+  команд и инструментов оставляйте как есть.
+- Не добавляйте в сообщения коммитов и описания PR подписи ИИ-агентов (`Co-Authored-By: Claude ...`,
+  «Generated with ...») и идентификаторы или ссылки на сессии (`Claude-Session: ...`). Из коммитов их вырезает
+  git-хук `commit-msg` (`scripts/git_hooks/strip_ai_attribution.py`), описания PR никто не проверяет.
 
-## Agent tooling layout
+## Раскладка инструментов агентов
 
-| Agent | Instructions | Skills | Hooks |
+| Агент | Инструкции | Навыки (skills) | Хуки |
 |---|---|---|---|
 | Claude Code | `CLAUDE.md` → `@AGENTS.md` | `.claude/skills` → `.agents/skills` | `.claude/settings.json` |
 | Codex | `AGENTS.md` | `.agents/skills` | `.codex/hooks.json` |
 | Antigravity | `AGENTS.md` | `.agents/skills` | `.agents/hooks.json` |
 | OpenCode | `AGENTS.md` | `.agents/skills` | `.opencode/plugins/agent-hooks.js` |
 | Cursor | `AGENTS.md` | `.agents/skills` | `.cursor/hooks.json` |
-| Gemini CLI | `AGENTS.md` via `.gemini/settings.json` | — | — |
+| Gemini CLI | `AGENTS.md` через `.gemini/settings.json` | `.agents/skills` | — |
 | GitHub Copilot | `AGENTS.md`, `.github/copilot-instructions.md` | `.agents/skills` | — |
 
-When changing hook behaviour edit `scripts/agent_hooks/hooks.py` and its tests (`tests/test_agent_hooks.py`);
-per-agent config files should only wire events to it.
+При изменении поведения хуков правьте `scripts/agent_hooks/hooks.py` и его тесты (`tests/test_agent_hooks.py`);
+конфиги отдельных агентов должны только привязывать к нему события.

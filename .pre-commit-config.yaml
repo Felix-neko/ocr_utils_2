@@ -1,4 +1,7 @@
-# Agent-independent safety net: `uv run pre-commit install` once, then it runs on every commit.
+# Страховка, не зависящая от агента: один раз `uv run pre-commit install`, дальше срабатывает на каждый коммит.
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -12,7 +15,7 @@ repos:
       - id: check-added-large-files
         args: ["--maxkb=1024"]
 
-  # ruff / mypy come from the project venv (versions pinned by uv.lock), not from separate pre-commit envs.
+  # ruff / mypy берутся из venv проекта (версии зафиксированы в uv.lock), а не из отдельных окружений pre-commit.
   - repo: local
     hooks:
       - id: ruff-check
@@ -31,3 +34,9 @@ repos:
         language: system
         types_or: [python, pyi]
         pass_filenames: false
+      - id: strip-ai-attribution
+        name: strip AI attribution
+        entry: python3 scripts/git_hooks/strip_ai_attribution.py
+        language: system
+        stages: [commit-msg]
+        verbose: true  # показать вырезанные строки, даже если хук прошёл

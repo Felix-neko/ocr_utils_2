@@ -30,8 +30,8 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = [
-    "E",    # pycodestyle errors
-    "W",    # pycodestyle warnings
+    "E",    # ошибки pycodestyle
+    "W",    # предупреждения pycodestyle
     "F",    # pyflakes
     "I",    # isort
     "N",    # pep8-naming
@@ -39,11 +39,17 @@ select = [
     "UP",   # pyupgrade
     "SIM",  # flake8-simplify
     "PT",   # flake8-pytest-style
-    "RUF",  # ruff-specific
+    "RUF",  # собственные правила ruff
+]
+ignore = [
+    # Комментарии и докстринги пишутся по-русски, а ruff считает опечаткой каждое слово только из букв,
+    # похожих на латинские («о», «То», «его»). В строках (RUF001) проверка остаётся.
+    "RUF002",  # ambiguous-unicode-character-docstring
+    "RUF003",  # ambiguous-unicode-character-comment
 ]
 
 [tool.ruff.lint.isort]
-# Sections: stdlib / third-party / first-party (ocr_utils_2) / local, separated by blank lines.
+# Секции: stdlib / сторонние / собственный пакет (ocr_utils_2) / локальные, разделённые пустыми строками.
 known-first-party = ["ocr_utils_2"]
 force-sort-within-sections = true
 lines-between-types = 0
@@ -60,8 +66,8 @@ files = ["src", "tests", "scripts"]
 warn_unreachable = true
 
 # ---------------------------------------------------------------- pytest
-# NB: do NOT add --cov to addopts: coverage hooks sys.settrace and breaks PyCharm breakpoints.
-# Run coverage explicitly: `uv run pytest --cov`.
+# NB: НЕ добавляйте --cov в addopts: coverage перехватывает sys.settrace и ломает брейкпоинты PyCharm.
+# Покрытие запускайте явно: `uv run pytest --cov`.
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]

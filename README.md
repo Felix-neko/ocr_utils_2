@@ -6,7 +6,7 @@
 
 ```bash
 uv sync                           # создаёт .venv (Python 3.11), ставит пакет editable + dev-зависимости
-uv run pre-commit install         # git-хук: ruff + mypy на каждый коммит
+uv run pre-commit install         # git-хуки: ruff + mypy и вырезание подписей ИИ из сообщения коммита
 uv run pytest                     # тесты
 ```
 
@@ -56,11 +56,13 @@ coverage перехватывает `sys.settrace`, и брейкпоинты п
 | Antigravity | `AGENTS.md` | `.agents/skills` | `.agents/hooks.json` |
 | OpenCode | `AGENTS.md` | `.agents/skills` | `.opencode/plugins/agent-hooks.js` |
 | Cursor | `AGENTS.md` | `.agents/skills` | `.cursor/hooks.json` |
-| Gemini CLI | `.gemini/settings.json` → `AGENTS.md` | — | — |
+| Gemini CLI | `.gemini/settings.json` → `AGENTS.md` | `.agents/skills` | — |
 | GitHub Copilot | `AGENTS.md`, `.github/copilot-instructions.md` | `.agents/skills` | — |
 
-Навыки (`.agents/skills/*/SKILL.md`): `run-checks`, `add-dependency`, `write-tests`, `new-module`.
-Субагенты Claude Code (`.claude/agents/`): `code-reviewer`, `test-writer`.
+Навыки (`.agents/skills/*/SKILL.md`): `run-checks`, `add-dependency`, `write-tests`, `new-module`,
+`code-review-local`, `raf-orientation`. Их переносимость проверяет `tests/test_agent_skills.py`.
+Субагенты Claude Code (`.claude/agents/`): `code-reviewer`, `test-writer` — короткие обёртки над навыками
+`code-review-local` и `write-tests`.
 
 Хуки всех агентов вызывают один скрипт `scripts/agent_hooks/hooks.py` (тесты — `tests/test_agent_hooks.py`):
 

@@ -1,15 +1,16 @@
 ---
 name: new-module
-description: Add a new module or subpackage to the ocr_utils_2 library with its public API, docstrings and tests. Use when implementing a new utility/feature area in src/ocr_utils_2.
+description: Добавить в библиотеку ocr_utils_2 новый модуль или подпакет с публичным API, docstring'ами и тестами. Использовать при реализации новой утилиты или функциональной области в src/ocr_utils_2 («добавь модуль», «создай подпакет», «новая утилита», new module).
 ---
 
-# Add a new module
+# Добавить новый модуль
 
-1. Create `src/ocr_utils_2/<name>.py` (or a subpackage `src/ocr_utils_2/<name>/__init__.py`).
-   - Module docstring: one line on what it is for.
-   - Fully typed public functions with Google-style docstrings; private helpers start with `_`.
-   - Absolute imports: `from ocr_utils_2.<other> import ...`.
-2. If it is part of the public API, re-export it from `src/ocr_utils_2/__init__.py` and add it to `__all__`.
-3. Add `tests/test_<name>.py` (see the `write-tests` skill) covering normal cases, edge cases and errors.
-4. If a third-party package is needed, use the `add-dependency` skill.
-5. Run the `run-checks` skill; everything must be green.
+1. Создайте `src/ocr_utils_2/<name>.py` (или подпакет `src/ocr_utils_2/<name>/__init__.py`).
+   - Docstring модуля: одна строка о том, для чего он нужен.
+   - Полностью типизированные публичные функции с docstring'ами в стиле Google; имена приватных помощников
+     начинаются с `_`.
+   - Абсолютные импорты: `from ocr_utils_2.<other> import ...`.
+2. Если модуль входит в публичный API, реэкспортируйте его из `src/ocr_utils_2/__init__.py` и добавьте в `__all__`.
+3. Добавьте `tests/test_<name>.py` (см. навык `write-tests`): обычные случаи, граничные случаи и ошибки.
+4. Если нужен сторонний пакет, используйте навык `add-dependency`.
+5. Выполните навык `run-checks`; всё должно быть зелёным.
