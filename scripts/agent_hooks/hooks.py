@@ -860,13 +860,14 @@ CHECKS: list[tuple[str, list[str]]] = [
 
 def _state_fingerprint() -> str | None:
     """Отпечаток незакоммиченных изменений; None, если проверять нечего."""
-    git = _run(["git", "status", "--porcelain", "--untracked-files=all"], timeout=30)
+    # quotePath=false: иначе git экранирует кириллицу в именах, и содержимое таких файлов не попадёт в отпечаток
+    git = _run(["git", "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all"], timeout=30)
     if git.returncode != 0:
         return "no-git"
     relevant = []
     for line in git.stdout.splitlines():
         path = line[3:].split(" -> ")[-1].strip('"')
-        if path.endswith((".py", ".pyi", ".toml", ".cfg", ".ini")) or path.startswith("tests/data/"):
+        if path.endswith((".py", ".pyi", ".toml", ".cfg", ".ini", ".md")) or path.startswith("tests/data/"):
             relevant.append(path)
     if not relevant:
         return None

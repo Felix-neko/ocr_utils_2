@@ -60,7 +60,8 @@ coverage перехватывает `sys.settrace`, и брейкпоинты п
 | GitHub Copilot | `AGENTS.md`, `.github/copilot-instructions.md` | `.agents/skills` | — |
 
 Навыки (`.agents/skills/*/SKILL.md`): `run-checks`, `add-dependency`, `write-tests`, `new-module`,
-`code-review-local`, `raf-orientation`. Их переносимость проверяет `tests/test_agent_skills.py`.
+`code-review-local`, `raf-orientation`, `start-experiment`, `finish-experiment`. Их переносимость проверяет
+`tests/test_agent_skills.py`.
 Субагенты Claude Code (`.claude/agents/`): `code-reviewer`, `test-writer` — короткие обёртки над навыками
 `code-review-local` и `write-tests`.
 

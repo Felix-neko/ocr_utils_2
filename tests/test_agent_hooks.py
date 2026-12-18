@@ -5,6 +5,7 @@
 """
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -329,3 +330,38 @@ def test_guard_blocks_indirect_markup_deletion(cmd: str) -> None:
 def test_guard_allows_indirect_safe_commands(cmd: str) -> None:
     result = run_hook("guard", "claude", bash(cmd))
     assert result.returncode == 0, result
+
+
+@pytest.mark.parametrize(
+    ("changed_file", "expected_code"),
+    [("module.py", 2), ("docs.md", 2), ("заметки.md", 2), ("notes.txt", 0)],
+)
+def test_check_runs_only_for_relevant_changes(tmp_path: Path, changed_file: str, expected_code: int) -> None:
+    """Проверки запускаются и после правок одних документов; вместо uv — заглушка, которая всегда падает."""
+    repo = tmp_path / "repo"
+    hooks_copy = repo / "scripts" / "agent_hooks" / "hooks.py"
+    hooks_copy.parent.mkdir(parents=True)
+    hooks_copy.write_bytes(HOOKS.read_bytes())
+    fake_uv = tmp_path / "bin" / "uv"
+    fake_uv.parent.mkdir()
+    fake_uv.write_text("#!/bin/sh\necho fake-uv-called\nexit 1\n")
+    fake_uv.chmod(0o755)
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["PATH"] = f"{fake_uv.parent}{os.pathsep}{env['PATH']}"
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    for args in (["init", "-q"], ["add", "-A"], [*identity, "commit", "-q", "--no-verify", "-m", "init"]):
+        subprocess.run(["git", *args], cwd=repo, env=env, check=True, timeout=60)
+    (repo / changed_file).write_text("текст\n", encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(hooks_copy), "check", "--agent", "claude"],
+        input="{}",
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+        env=env,
+    )
+
+    assert result.returncode == expected_code, result.stderr
+    assert ("fake-uv-called" in result.stderr) == (expected_code == 2)
