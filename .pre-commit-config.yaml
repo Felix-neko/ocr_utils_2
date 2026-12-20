@@ -34,6 +34,12 @@ repos:
         language: system
         types_or: [python, pyi]
         pass_filenames: false
+      - id: status-fresh
+        name: docs/status.md обновлён вместе с research/
+        entry: python3 scripts/git_hooks/check_status_fresh.py
+        language: system
+        pass_filenames: false
+        always_run: true  # фильтр files не видит удалённых файлов; скрипт сам смотрит на индекс
       - id: strip-ai-attribution
         name: strip AI attribution
         entry: python3 scripts/git_hooks/strip_ai_attribution.py

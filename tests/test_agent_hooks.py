@@ -365,3 +365,36 @@ def test_check_runs_only_for_relevant_changes(tmp_path: Path, changed_file: str,
 
     assert result.returncode == expected_code, result.stderr
     assert ("fake-uv-called" in result.stderr) == (expected_code == 2)
+
+
+def test_check_reminds_about_stale_status_once(tmp_path: Path) -> None:
+    """Запись направления новее docs/status.md: одно напоминание на каждое её содержимое; uv — заглушка, всё зелёное."""
+    repo = tmp_path / "repo"
+    hooks_copy = repo / "scripts" / "agent_hooks" / "hooks.py"
+    record = repo / "research" / "deskew" / "README.md"
+    status = repo / "docs" / "status.md"
+    for file in (hooks_copy, record, status):
+        file.parent.mkdir(parents=True)
+        file.write_text("текст\n", encoding="utf-8")
+    hooks_copy.write_bytes(HOOKS.read_bytes())
+    fake_uv = tmp_path / "bin" / "uv"
+    fake_uv.parent.mkdir()
+    fake_uv.write_text("#!/bin/sh\nexit 0\n")
+    fake_uv.chmod(0o755)
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["PATH"] = f"{fake_uv.parent}{os.pathsep}{env['PATH']}"
+    subprocess.run(["git", "init", "-q"], cwd=repo, env=env, check=True, timeout=60)
+
+    def check(record_text: str, record_mtime: int) -> subprocess.CompletedProcess[str]:
+        record.write_text(record_text, encoding="utf-8")
+        os.utime(record, (record_mtime, record_mtime))
+        os.utime(status, (1000, 1000))
+        command = [sys.executable, str(hooks_copy), "check", "--agent", "claude"]
+        return subprocess.run(command, input="{}", capture_output=True, text=True, check=False, timeout=60, env=env)
+
+    assert check("v1\n", 900).returncode == 0
+    first = check("v2\n", 1100)
+    assert first.returncode == 2, first
+    assert "`deskew`" in first.stderr
+    assert check("v2\n", 1100).returncode == 0
+    assert check("v3\n", 1200).returncode == 2

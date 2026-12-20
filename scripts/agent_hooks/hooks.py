@@ -8,7 +8,8 @@
 Подкоманды:
     guard   перед shell-командой / правкой файла: блокирует запрещённое (pip install, правка uv.lock, ...)
     format  после правки файла: ``ruff check --fix`` + ``ruff format`` по изменённым Python-файлам
-    check   когда агент завершает ход: ruff + mypy + pytest, ошибки возвращаются агенту
+    check   когда агент завершает ход: ruff + mypy + pytest, ошибки возвращаются агенту; если всё зелёное —
+            напоминание обновить docs/status.md, когда запись в research/ новее него
 """
 
 from __future__ import annotations
@@ -906,13 +907,44 @@ def run_checks() -> str | None:
     return None
 
 
+def status_reminder() -> str | None:
+    """Напомнить про docs/status.md, если незакоммиченная запись направления новее него (один раз на содержимое)."""
+    status_file = PROJECT_ROOT / "docs" / "status.md"
+    git = _run(["git", "status", "--porcelain", "-z", "--untracked-files=all", "--", "research"], timeout=30)
+    if git.returncode != 0 or not status_file.is_file():
+        return None
+    changed = [PROJECT_ROOT / entry[3:] for entry in git.stdout.split("\0")]
+    status_mtime = status_file.stat().st_mtime
+    stale = [
+        record
+        for record in sorted((PROJECT_ROOT / "research").glob("[!._]*/README.md"))
+        if record in changed and record.stat().st_mtime > status_mtime
+    ]
+    if not stale:
+        return None
+    digest = hashlib.sha256()
+    for record in stale:
+        digest.update(str(record).encode())
+        digest.update(record.read_bytes())
+    stamp = _stamp_file().with_name("agent_hooks_last_status_reminder")
+    if stamp.is_file() and stamp.read_text().strip() == digest.hexdigest():
+        return None
+    stamp.write_text(digest.hexdigest())
+    names = ", ".join(f"`{record.parent.name}`" for record in stale)
+    return (
+        f"Записи направлений изменены позже docs/status.md: {names}. Обновите в нём статус, итог одной фразой, "
+        "«Сейчас в работе» и «Открытые вопросы» (навык `finish-experiment`, шаг 6). Статусы `принято` и `отвергнуто` "
+        "требуют согласия пользователя. Если состояние не изменилось, ничего не правьте и так и скажите."
+    )
+
+
 def cmd_check(agent: str, payload: dict[str, Any]) -> int:
     # Не зацикливаться: дать агенту один дополнительный круг на исправления, потом отпустить.
     if payload.get("stop_hook_active") or payload.get("continuationActive"):
         return 0
     if agent == "cursor" and (payload.get("status") not in (None, "completed") or payload.get("loop_count", 0) >= 1):
         return 0
-    report = run_checks()
+    report = run_checks() or status_reminder()
     if report is None:
         return 0
     if agent == "cursor":
