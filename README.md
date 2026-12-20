@@ -60,8 +60,21 @@ coverage перехватывает `sys.settrace`, и брейкпоинты п
 | GitHub Copilot | `AGENTS.md`, `.github/copilot-instructions.md` | `.agents/skills` | — |
 
 Навыки (`.agents/skills/*/SKILL.md`): `run-checks`, `add-dependency`, `write-tests`, `new-module`,
-`code-review-local`, `raf-orientation`, `start-experiment`, `finish-experiment`. Их переносимость проверяет
-`tests/test_agent_skills.py`.
+`code-review-local`, `raf-orientation`, [`reshoot-review`](.agents/skills/reshoot-review/SKILL.md),
+`start-experiment`, `finish-experiment`. Их переносимость проверяет `tests/test_agent_skills.py`.
+
+`reshoot-review` помогает проверять фотографии журнальных разворотов и составлять списки на доскан.
+Все [команды стенда](.agents/skills/reshoot-review/references/stand.md) запускаются из этого проекта.
+Для чтения номеров страниц нужен системный Tesseract с языком `rus`, для русских подписей — DejaVu Sans.
+Поиск повторов использует AKAZE из `cv2.xfeatures2d` в сборке OpenCV 5 с дополнительными модулями.
+
+```bash
+uv sync --extra review
+uv run --extra review python -m ocr_utils_2.spread_defects --help
+uv run --extra review python -m ocr_utils_2.defocus_detection --help
+uv run --extra review python -m ocr_utils_2.frame_flags --help
+```
+
 Субагенты Claude Code (`.claude/agents/`): `code-reviewer`, `test-writer` — короткие обёртки над навыками
 `code-review-local` и `write-tests`.
 

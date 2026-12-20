@@ -14,14 +14,25 @@ research = [
     "httpx>=0.27",
     "jinja2>=3.1",
     "numpy>=2.4.6",
-    "opencv-python-headless>=5.1.0.95",
+    "opencv-contrib-python-headless>=5.1.0.95,<6",
     "pillow>=10",
     "scipy>=1.17.1",
+]
+review = [
+    "click>=8.2",
+    "numpy>=2.4.6",
+    "opencv-contrib-python-headless>=5.1.0.95,<6",
+    "pandas>=3.0",
+    "pillow>=10",
+    "threadpoolctl>=3",
 ]
 
 [dependency-groups]
 dev = [
+    "jinja2>=3.1",
     "mypy",
+    "ocr-utils-2[review]",
+    "pandas-stubs>=3.1.2.261202",
     "pre-commit",
     "pytest",
     "pytest-cov",
@@ -92,3 +103,6 @@ branch = true
 show_missing = true
 skip_covered = true
 exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
+
+[tool.uv.sources]
+ocr-utils-2 = { workspace = true }
