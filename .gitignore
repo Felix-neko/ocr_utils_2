@@ -232,3 +232,4 @@ CLAUDE.local.md
 .opencode/bun.lock
 .cursor/*.local.*
 .codex/*.local.*
+/creds/
