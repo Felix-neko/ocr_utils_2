@@ -61,7 +61,8 @@ coverage перехватывает `sys.settrace`, и брейкпоинты п
 
 Навыки (`.agents/skills/*/SKILL.md`): `run-checks`, `add-dependency`, `write-tests`, `new-module`,
 `code-review-local`, `raf-orientation`, [`reshoot-review`](.agents/skills/reshoot-review/SKILL.md),
-`start-experiment`, `finish-experiment`. Их переносимость проверяет `tests/test_agent_skills.py`.
+[`spread-marks`](.agents/skills/spread-marks/SKILL.md), `start-experiment`, `finish-experiment`.
+Их переносимость проверяет `tests/test_agent_skills.py`.
 
 `reshoot-review` помогает проверять фотографии журнальных разворотов и составлять списки на доскан.
 Все [команды стенда](.agents/skills/reshoot-review/references/stand.md) запускаются из этого проекта.
@@ -73,10 +74,18 @@ uv sync --extra review
 uv run --extra review python -m ocr_utils_2.spread_defects --help
 uv run --extra review python -m ocr_utils_2.defocus_detection --help
 uv run --extra review python -m ocr_utils_2.frame_flags --help
+uv run --extra review python -m ocr_utils_2.spread_marks --help
 ```
 
+`spread-marks` убирает в `.removed` обложки и форзацы подшивок и лишние кадры и пишет рядом с кадром XMP-сайдкар
+(`IMG_0001.xmp`, виден в XnView) с отметкой «игнорировать левую или правую страницу» или «не резать разворот».
+В сайдкаре хранится SHA-256 кадра: при замене кадра отметка устаревает. Читать отметки из кода —
+`ocr_utils_2.spread_marks.pages_to_process(path)` (нужен только `pydantic`). Формат описан pydantic-моделями
+(`spread_marks/marks.py`); `python -m ocr_utils_2.spread_marks schema` печатает их JSON Schema и словарь тегов.
+
 Субагенты Claude Code (`.claude/agents/`): `code-reviewer`, `test-writer` — короткие обёртки над навыками
-`code-review-local` и `write-tests`.
+`code-review-local` и `write-tests`. Субагент `spread-marker` (навык `spread-marks`, по тому или выпуску) есть во всех
+средах: `.claude/agents/`, `.codex/agents/`, `.gemini/agents/`, `.opencode/agents/`.
 
 Хуки всех агентов вызывают один скрипт `scripts/agent_hooks/hooks.py` (тесты — `tests/test_agent_hooks.py`):
 

@@ -7,7 +7,9 @@ authors = [
     { name = "Felix Neko", email = "felix-neko@list.ru" }
 ]
 requires-python = ">=3.11,<3.12"
-dependencies = []
+dependencies = [
+    "pydantic>=2.9",
+]
 
 [project.optional-dependencies]
 research = [
@@ -85,6 +87,12 @@ strict = true
 mypy_path = "src"
 files = ["src", "tests", "scripts"]
 warn_unreachable = true
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
 
 # ---------------------------------------------------------------- pytest
 # NB: НЕ добавляйте --cov в addopts: coverage перехватывает sys.settrace и ломает брейкпоинты PyCharm.

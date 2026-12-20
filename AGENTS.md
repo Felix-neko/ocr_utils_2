@@ -6,7 +6,7 @@ GitHub Copilot, ...). Агент-специфичные файлы (`CLAUDE.md`,
 
 ## Проект
 
-`ocr_utils_2` — Python-библиотека с утилитами для OCR-пайплайнов. Ранняя стадия: runtime-зависимостей пока нет.
+`ocr_utils_2` — Python-библиотека с утилитами для OCR-пайплайнов. Ранняя стадия: единственная runtime-зависимость — `pydantic` (схема отметок `spread_marks`).
 
 - Только Python **3.11** (`requires-python = ">=3.11,<3.12"`), управление через **uv** (бэкенд `uv_build`).
 - `src`-layout: код пакета в `src/ocr_utils_2/`, тесты в `tests/`, тестовые данные в `tests/data/`.
@@ -105,7 +105,8 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pyt
 - Никаких прямых записей/правок в `/mnt/dump3/yandex_disk_linux_baby_zergling` (живой корень синхронизации
   Яндекс.Диска; см. `docs/data_layout.md`). Изменения (например, проставление тегов ориентации RAF) должны идти через
   сгенерированный скрипт вне Яндекс.Диска, который проверяет `yandex-disk status` после остановки демона
-  (см. навык `raf-orientation`).
+  (см. навык `raf-orientation`). Исключение того же рода — `python -m ocr_utils_2.spread_marks apply/undo`
+  (навык `spread-marks`): команда сама проверяет, что демон остановлен.
 - Никаких `pgrep -f` / `pkill -f` без разрыва символьным классом (`[e]xiftool`) и никаких `while pgrep ...` — ждите
   фоновые процессы по сохранённому `$PID` (`setsid ... & PID=$!`, `kill -0 "$PID"`).
 - Никакого рекурсивного поиска от `/` (`find /`, `grep -r ... /`, `rg ... /` упираются в 11 ТБ `/mnt/dump3`),
