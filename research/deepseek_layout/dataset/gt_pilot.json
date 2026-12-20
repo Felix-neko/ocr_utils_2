@@ -1,0 +1,112 @@
+{
+  "mts_01_img0970_R": {
+    "regions": [
+      {"type": "word_art", "subtype": "slanted", "bbox": [20, 210, 325, 315], "label": "«О'КЕЙ» разрабатывает"},
+      {"type": "word_art", "subtype": "slanted", "bbox": [20, 350, 285, 435], "label": "«О'КЕЙ» проводит"},
+      {"type": "word_art", "subtype": "slanted", "bbox": [20, 480, 240, 560], "label": "«О'КЕЙ» готов"},
+      {"type": "word_art", "subtype": "slanted", "bbox": [20, 580, 320, 675], "label": "«О'КЕЙ» приобретает"},
+      {"type": "word_art", "subtype": "slanted", "bbox": [20, 720, 245, 800], "label": "«О'КЕЙ» может"},
+      {"type": "text_block", "bbox": [35, 30, 950, 185], "label": "Кооператив О'КЕЙ шапка"},
+      {"type": "text_block", "bbox": [375, 200, 955, 810], "label": "основная прямая колонка"},
+      {"type": "text_block", "bbox": [35, 845, 955, 955], "label": "нижний адрес"}
+    ]
+  },
+  "mts_03_img0965_S": {
+    "regions": [
+      {"type": "word_art", "subtype": "curved", "bbox": [95, 790, 500, 895], "label": "волнистая лента Маркетинг слева"},
+      {"type": "word_art", "subtype": "curved", "bbox": [510, 790, 905, 910], "label": "волнистая лента Маркетинг справа"},
+      {"type": "table", "bbox": [550, 375, 910, 635], "label": "Технические характеристики"},
+      {"type": "text_block", "bbox": [75, 65, 500, 785], "label": "текст левой страницы"},
+      {"type": "text_block", "bbox": [515, 65, 915, 365], "label": "верхний текст правой страницы"},
+      {"type": "text_block", "bbox": [515, 640, 910, 835], "label": "нижний текст и адрес правой страницы"}
+    ]
+  },
+  "mts_05_img1101_L": {
+    "regions": [
+      {"type": "word_art", "subtype": "curved", "bbox": [50, 145, 385, 345], "label": "дуговое МАРКЕТИНГ + эмблема"},
+      {"type": "photo", "bbox": [95, 710, 920, 945], "crisp_edges": ["top", "right", "bottom", "left"], "label": "фото автокрана с чёткими границами"},
+      {"type": "table", "bbox": [400, 405, 920, 625], "label": "Техническая характеристика"},
+      {"type": "text_block", "bbox": [400, 95, 920, 395], "label": "описание кранов"},
+      {"type": "text_block", "bbox": [55, 530, 390, 680], "label": "адрес слева"},
+      {"type": "text_block", "bbox": [400, 640, 920, 705], "label": "текст над фото"}
+    ]
+  },
+  "mts_11_img0620_R": {
+    "regions": [
+      {"type": "table", "subtype": "vertical", "bbox": [35, 45, 470, 950], "label": "вертикальная таблица характеристик"},
+      {"type": "word_art", "subtype": "vertical", "bbox": [515, 55, 945, 950], "label": "вертикальная надпись КОММЕРЧЕСКАЯ ИНФОРМАЦИЯ"}
+    ]
+  },
+  "mts_12_img0677_R": {
+    "regions": [
+      {"type": "non_orthogonal_line", "subtype": "curved", "bbox": [30, 85, 905, 290], "label": "верхняя дуговая линия"},
+      {"type": "non_orthogonal_line", "subtype": "curved", "bbox": [40, 685, 920, 915], "label": "нижняя S-кривая линия"},
+      {"type": "word_art", "subtype": "logo", "bbox": [675, 115, 880, 225], "label": "логотип Маркетинг вверху"},
+      {"type": "word_art", "subtype": "logo", "bbox": [55, 775, 295, 915], "label": "логотип Маркетинг внизу"},
+      {"type": "text_block", "bbox": [40, 115, 430, 240], "label": "Предприятие ПолиНа"},
+      {"type": "text_block", "bbox": [600, 295, 905, 370], "label": "Предлагает вашей организации"},
+      {"type": "text_block", "bbox": [40, 440, 915, 585], "label": "информационный банк данных"},
+      {"type": "text_block", "bbox": [615, 715, 915, 885], "label": "адрес и телефон"}
+    ]
+  },
+  "mts_13_img0878_R": {
+    "regions": [
+      {"type": "photo", "bbox": [5, 245, 910, 425], "crisp_edges": [], "label": "обтравленное фото автокрана без чётких границ"},
+      {"type": "text_block", "bbox": [20, 80, 900, 240], "label": "заголовок ГСКТБ ТК"},
+      {"type": "text_block", "bbox": [10, 450, 915, 700], "label": "основной текст Предлагает"},
+      {"type": "text_block", "bbox": [20, 745, 895, 945], "label": "нижняя серая плашка с адресом"}
+    ]
+  },
+  "mts_22_img0527_S": {
+    "regions": [
+      {"type": "table", "bbox": [35, 675, 505, 890], "label": "Таблица 1"},
+      {"type": "table", "bbox": [505, 120, 950, 290], "label": "Таблица 2"},
+      {"type": "table", "bbox": [505, 360, 950, 500], "label": "Таблица 3"},
+      {"type": "text_block", "bbox": [30, 120, 505, 665], "label": "текст левой страницы"},
+      {"type": "text_block", "bbox": [510, 515, 955, 900], "label": "текст правой страницы"}
+    ]
+  },
+  "eg_01_1990_0008": {
+    "regions": [
+      {"type": "word_art", "subtype": "slanted", "bbox": [30, 25, 535, 235], "label": "диагональный баннер Экспресс-ФАКТ"},
+      {"type": "non_orthogonal_line", "subtype": "diagonal", "bbox": [670, 805, 975, 980], "label": "диагональная полоса в правом нижнем углу"},
+      {"type": "line_art", "bbox": [285, 480, 565, 600], "crisp_edges": [], "label": "карикатура в центре"},
+      {"type": "text_block", "bbox": [35, 240, 955, 965], "label": "основные газетные колонки"}
+    ]
+  },
+  "eg_05_1990_0075": {
+    "regions": [
+      {"type": "line_art", "bbox": [15, 45, 255, 215], "crisp_edges": [], "label": "эмблема глобуса"},
+      {"type": "line_art", "bbox": [715, 295, 965, 410], "crisp_edges": [], "label": "карикатура справа"},
+      {"type": "photo", "bbox": [175, 540, 395, 695], "crisp_edges": ["top", "right", "bottom", "left"], "label": "фото слева"},
+      {"type": "photo", "bbox": [395, 735, 705, 875], "crisp_edges": ["top", "right", "bottom", "left"], "label": "фото внизу"},
+      {"type": "text_block", "bbox": [20, 220, 965, 965], "label": "газетные колонки"}
+    ]
+  },
+  "eg_12_1987_0910": {
+    "regions": [
+      {"type": "table", "bbox": [25, 35, 965, 945], "label": "статистическая таблица ЦСУ СССР"}
+    ]
+  },
+  "eg_15_1985_0093": {
+    "regions": [
+      {"type": "word_art", "subtype": "curved", "bbox": [75, 200, 245, 285], "label": "волнистый заголовок Если б столько Аиста"},
+      {"type": "line_art", "bbox": [260, 25, 345, 105], "crisp_edges": [], "label": "карикатура вверху"},
+      {"type": "line_art", "bbox": [150, 625, 250, 730], "crisp_edges": [], "label": "карикатура внизу слева"},
+      {"type": "photo", "bbox": [365, 165, 470, 320], "crisp_edges": ["top", "right", "bottom", "left"], "label": "фото 1"},
+      {"type": "photo", "bbox": [355, 750, 475, 920], "crisp_edges": ["top", "right", "bottom", "left"], "label": "фото 2"},
+      {"type": "photo", "bbox": [540, 670, 795, 900], "crisp_edges": ["top", "right", "bottom", "left"], "label": "фото 3 справа"},
+      {"type": "text_block", "bbox": [25, 110, 965, 950], "label": "газетные колонки"}
+    ]
+  },
+  "eg_16_1985_0154": {
+    "regions": [
+      {"type": "chart", "bbox": [535, 605, 815, 925], "crisp_edges": [], "label": "столбчатый график Рост фондов"},
+      {"type": "photo", "bbox": [335, 200, 420, 340], "crisp_edges": ["top", "right", "bottom", "left"], "label": "фото слева вверху"},
+      {"type": "photo", "bbox": [340, 525, 485, 670], "crisp_edges": ["top", "right", "bottom", "left"], "label": "фото слева внизу"},
+      {"type": "line_art", "bbox": [90, 140, 180, 255], "crisp_edges": [], "label": "рисунок вверху слева"},
+      {"type": "line_art", "bbox": [90, 655, 255, 805], "crisp_edges": [], "label": "карикатура внизу слева"},
+      {"type": "text_block", "bbox": [25, 110, 965, 950], "label": "газетные колонки"}
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+Transcribe this page{% if publication %} ({{ publication }}){% endif %}.
+{% if ntiles > 1 %}
+The page is given as {{ ntiles }} overlapping tiles: {{ ncols }} column(s) × {{ nrows }} row(s), listed column by column, top to bottom within each column. Treat them as ONE page: transcribe it once in reading order without repeating overlapping lines.
+{% endif %}
+Return JSON only.

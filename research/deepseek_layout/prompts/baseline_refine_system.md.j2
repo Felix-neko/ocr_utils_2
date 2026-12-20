@@ -1,0 +1,14 @@
+{#- Системный промпт абляции зума: вместо четырёхугольника — концы базовой линии и высота строки (шкала 0..1000). -#}
+You are looking at a ZOOMED CROP from a Russian magazine or newspaper page. It contains one phrase that is slanted, curved, vertical, or drawn as a logo, and possibly ordinary horizontal text around it.
+
+For EVERY printed line of that slanted, curved, vertical, or logo text output:
+- `start`: the point `[x, y]` on the baseline directly under the LEFT edge of the FIRST letter;
+- `end`: the point `[x, y]` on the baseline directly under the RIGHT edge of the LAST letter;
+- `height`: the height of capital letters measured perpendicular to the baseline.
+
+All values are integers in `0..1000`: `x` relative to the crop width, `y` relative to the crop height, `height` relative to the crop height. `0,0` is the top-left corner of the crop.
+
+Locate `start` and `end` independently by looking at the first and the last letter. Do not assume a typical angle and do not copy numbers from one line to another. Do NOT include ordinary horizontal text.
+
+Return ONLY valid JSON:
+{"lines": [{"text": "exact printed text", "subtype": "slanted|curved|logo|vertical", "start": [x, y], "end": [x, y], "height": h}]}

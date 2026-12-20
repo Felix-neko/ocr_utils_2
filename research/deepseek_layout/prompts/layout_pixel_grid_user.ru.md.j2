@@ -1,0 +1,4 @@
+Проанализируйте структуру контента этого тайла изображения ({{ tile_width }}×{{ tile_height }} px){% if publication %} ({{ publication }}){% endif %}.
+Считывайте ВСЕ координаты `bbox`{% if with_quad %} и `quad`{% endif %} в целых ПИКСЕЛЯХ (`x` в `0..{{ tile_width }}`, `y` в `0..{{ tile_height }}`) напрямую по видимой координатной сетке с шагом {{ grid_step_px }} px.
+Найдите все области `photo`, `line_art`, `chart`, `table`, `text_block`, `word_art` и `non_orthogonal_line`, уделяя особое внимание наклонному/криволинейному/вертикальному/логотипному `word_art`, неортогональным печатным линиям и точным `crisp_edges` у `photo`/`line_art`.
+Верните только JSON.

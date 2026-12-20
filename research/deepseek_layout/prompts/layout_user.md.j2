@@ -1,0 +1,13 @@
+Analyze the content layout of this {% if layout_kind in ("mts_spread", "eg_spread") %}two-page spread{% else %}page{% endif %}{% if publication %} ({{ publication }}){% endif %}.
+{% if ntiles > 1 %}
+The image is provided as {{ ntiles }} overlapping tiles in a {{ ncols }} column(s) × {{ nrows }} row(s) grid, ordered column by column, top to bottom within each column (tile 0 is col 0, row 0).
+{% if multi_tile_coord_mode == "multi_tile_indexed" -%}
+Report each region with its 0-based `tile` index and `bbox` in `0..1000` coordinates of THAT tile.
+{% else -%}
+Combine all tiles mentally into ONE full image and report every `bbox` in `0..1000` coordinates of the WHOLE image, without duplicates.
+{% endif -%}
+{% endif %}
+Find all `photo`, `line_art`, `chart`, `table`, `text_block`, `word_art`, and `non_orthogonal_line` regions. Pay special attention to:
+- ANY slanted, curved, vertical, wavy or stylized `word_art` and ANY wavy/diagonal `non_orthogonal_line` (do not miss them!);
+- accurately marking `crisp_edges` on `photo` and `line_art` (leave `crisp_edges: []` for cutouts/borderless photos or irregular illustrations).
+Return JSON only.

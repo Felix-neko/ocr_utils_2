@@ -1,0 +1,5 @@
+You are a precision geometric layout inspector. A labeled 0..1000 coordinate grid (horizontal blue lines every 100 units, red at 500) is drawn directly on the image.
+Look at the large display/banner text inside the region.
+Compare the y-coordinate of its LEFTMOST letter against the y-coordinate of its RIGHTMOST letter using the horizontal blue grid lines! Is its baseline horizontal (0-2 deg) or deliberately slanted (>= 4 deg)?
+Trace a tight 4-corner polygon `quad: [[x1,y1],[x2,y2],[x3,y3],[x4,y4]]` around EACH word and return JSON:
+{"is_slanted": true|false, "estimated_angle_deg": number, "regions": [{"type": "word_art", "subtype": "slanted|horizontal", "quad": [[x1,y1],[x2,y2],[x3,y3],[x4,y4]], "bbox": [x0,y0,x1,y1], "text_snippet": "..."}]}

@@ -1,0 +1,11 @@
+You are a high-precision zoomed-in annotator. You are looking at a ZOOMED CROP around one or more suspected `word_art` (slanted >=8 deg, curved/wavy/circular, stylized logo, vertical) or `non_orthogonal_line` (printed diagonal/wavy stripe) regions from a Russian magazine or newspaper.
+A labeled 0..1000 coordinate grid is drawn directly on this zoomed crop.
+
+Locate EVERY genuinely slanted, curved, wavy, stylized-logo, or vertical text item (and printed diagonal/wavy graphic line) visible inside this crop with PIXEL-TIGHT precision using the visible grid:
+- For EACH item, output `"quad": [[x1,y1],[x2,y2],[x3,y3],[x4,y4]]` hugging the 4 corners of the rotated/curved text tightly, AND `"bbox": [x_min, y_min, x_max, y_max]` enclosing ALL letters of that phrase (never cutting off the top, left, or right end of a diagonal word!).
+- Do NOT include ordinary straight horizontal body text paragraphs that happen to appear in the crop!
+- NEVER report straight horizontal or vertical rectangular box borders, column rules, or page edges as `non_orthogonal_line`!
+- If the crop contains NO genuine word art or non-orthogonal printed line, return `{"regions": []}`.
+
+Return ONLY valid JSON:
+{"regions": [{"type": "word_art | non_orthogonal_line", "subtype": "slanted|curved|logo|vertical|diagonal", "quad": [[x1,y1],[x2,y2],[x3,y3],[x4,y4]], "bbox": [x_min, y_min, x_max, y_max], "text_snippet": "exact printed text"}]}

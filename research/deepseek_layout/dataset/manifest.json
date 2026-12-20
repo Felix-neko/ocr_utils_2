@@ -1,0 +1,1697 @@
+[
+  {
+    "id": "mts_01_img0970_R",
+    "image": "images/mts_01_img0970_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/02/IMG_0970.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "word_art_slanted",
+      "text_block"
+    ],
+    "pilot": true,
+    "user_example": true,
+    "src_size": [
+      5335,
+      4090
+    ],
+    "crop_norm": [
+      478,
+      70,
+      905,
+      905
+    ],
+    "crop_px": [
+      2550,
+      286,
+      4828,
+      3701
+    ],
+    "width": 2278,
+    "height": 3415,
+    "dpi": 434,
+    "notes": "Диагональные заголовки «О'КЕЙ» ~40° + обычный текст"
+  },
+  {
+    "id": "mts_02_img0970_L",
+    "image": "images/mts_02_img0970_L.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/02/IMG_0970.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "word_art_logo",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": true,
+    "src_size": [
+      5335,
+      4090
+    ],
+    "crop_norm": [
+      85,
+      65,
+      535,
+      905
+    ],
+    "crop_px": [
+      453,
+      266,
+      2854,
+      3701
+    ],
+    "width": 2401,
+    "height": 3435,
+    "dpi": 434,
+    "notes": "Крупный рукописный логотип «Маркетинг» + обычный текст и цветные линейки"
+  },
+  {
+    "id": "mts_03_img0965_S",
+    "image": "images/mts_03_img0965_S.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/02/IMG_0965.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_spread",
+    "tags": [
+      "word_art_curved",
+      "table",
+      "text_block"
+    ],
+    "pilot": true,
+    "user_example": true,
+    "src_size": [
+      5875,
+      4570
+    ],
+    "crop_norm": [
+      110,
+      65,
+      912,
+      905
+    ],
+    "crop_px": [
+      646,
+      297,
+      5358,
+      4136
+    ],
+    "width": 4712,
+    "height": 3839,
+    "dpi": 434,
+    "notes": "Волнистая лента «Маркетинг» внизу разворота + таблица характеристик"
+  },
+  {
+    "id": "mts_04_img1099_R",
+    "image": "images/mts_04_img1099_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/03 есть фотографии по страницам/IMG_1099.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "word_art_curved",
+      "table",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": true,
+    "src_size": [
+      5875,
+      4570
+    ],
+    "crop_norm": [
+      505,
+      90,
+      910,
+      910
+    ],
+    "crop_px": [
+      2967,
+      411,
+      5346,
+      4159
+    ],
+    "width": 2379,
+    "height": 3748,
+    "dpi": 434,
+    "notes": "Волнистая лента «Маркетинг» внизу + таблица характеристик"
+  },
+  {
+    "id": "mts_05_img1101_L",
+    "image": "images/mts_05_img1101_L.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/03 есть фотографии по страницам/IMG_1101.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "word_art_curved",
+      "photo_crisp",
+      "table",
+      "text_block"
+    ],
+    "pilot": true,
+    "user_example": true,
+    "src_size": [
+      5875,
+      4570
+    ],
+    "crop_norm": [
+      115,
+      90,
+      525,
+      910
+    ],
+    "crop_px": [
+      676,
+      411,
+      3084,
+      4159
+    ],
+    "width": 2408,
+    "height": 3748,
+    "dpi": 434,
+    "notes": "Дуговая надпись «МАРКЕТИНГ» + чёткое фото крана + таблица"
+  },
+  {
+    "id": "mts_06_img1101_R",
+    "image": "images/mts_06_img1101_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/03 есть фотографии по страницам/IMG_1101.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "word_art_slanted",
+      "word_art_curved",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": true,
+    "src_size": [
+      5875,
+      4570
+    ],
+    "crop_norm": [
+      505,
+      90,
+      915,
+      910
+    ],
+    "crop_px": [
+      2967,
+      411,
+      5376,
+      4159
+    ],
+    "width": 2409,
+    "height": 3748,
+    "dpi": 434,
+    "notes": "Диагональный логотип «ВТОРМА» + круговой текст + прямоугольная рамка"
+  },
+  {
+    "id": "mts_07_img1104_L",
+    "image": "images/mts_07_img1104_L.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/03 есть фотографии по страницам/IMG_1104.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "word_art_curved",
+      "line_art",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": true,
+    "src_size": [
+      5875,
+      4570
+    ],
+    "crop_norm": [
+      98,
+      90,
+      548,
+      910
+    ],
+    "crop_px": [
+      576,
+      411,
+      3220,
+      4159
+    ],
+    "width": 2644,
+    "height": 3748,
+    "dpi": 434,
+    "notes": "Дуговое «EPSYLON» + логотип + обычный текст"
+  },
+  {
+    "id": "mts_08_img1104_R",
+    "image": "images/mts_08_img1104_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/03 есть фотографии по страницам/IMG_1104.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "word_art_logo",
+      "line_art",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": true,
+    "src_size": [
+      5875,
+      4570
+    ],
+    "crop_norm": [
+      525,
+      90,
+      918,
+      910
+    ],
+    "crop_px": [
+      3084,
+      411,
+      5393,
+      4159
+    ],
+    "width": 2309,
+    "height": 3748,
+    "dpi": 434,
+    "notes": "Перспективные мониторы «ДВК»/«IBM PC», стилизованное «1600 БЛОКОВ» + плашка"
+  },
+  {
+    "id": "mts_09_img0537_L",
+    "image": "images/mts_09_img0537_L.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1991/01 есть фотографии по страницам/IMG_0537.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "word_art_slanted",
+      "word_art_logo",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": true,
+    "src_size": [
+      5647,
+      4385
+    ],
+    "crop_norm": [
+      105,
+      80,
+      522,
+      912
+    ],
+    "crop_px": [
+      593,
+      351,
+      2948,
+      3999
+    ],
+    "width": 2355,
+    "height": 3648,
+    "dpi": 434,
+    "notes": "Наклонный заголовок «НЕВОЛЬНИЧИЙ РЫНОК» + логотип M + обычный текст"
+  },
+  {
+    "id": "mts_10_img0547_L",
+    "image": "images/mts_10_img0547_L.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1991/01 есть фотографии по страницам/IMG_0547.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "word_art_slanted",
+      "word_art_logo",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": true,
+    "src_size": [
+      5647,
+      4385
+    ],
+    "crop_norm": [
+      100,
+      90,
+      505,
+      912
+    ],
+    "crop_px": [
+      565,
+      395,
+      2852,
+      3999
+    ],
+    "width": 2287,
+    "height": 3604,
+    "dpi": 434,
+    "notes": "Наклонный заголовок «ЕСЛИ СБЫТ НЕ ГАРАНТИРОВАН» + логотип «Маркетинг»"
+  },
+  {
+    "id": "mts_11_img0620_R",
+    "image": "images/mts_11_img0620_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1991/01 есть фотографии по страницам/IMG_0620.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "word_art_vertical",
+      "table",
+      "line_art"
+    ],
+    "pilot": true,
+    "user_example": true,
+    "src_size": [
+      5647,
+      4385
+    ],
+    "crop_norm": [
+      492,
+      85,
+      918,
+      912
+    ],
+    "crop_px": [
+      2778,
+      373,
+      5184,
+      3999
+    ],
+    "width": 2406,
+    "height": 3626,
+    "dpi": 434,
+    "notes": "Вертикальная таблица + вертикальный блок «КОММЕРЧЕСКАЯ ИНФОРМАЦИЯ»"
+  },
+  {
+    "id": "mts_12_img0677_R",
+    "image": "images/mts_12_img0677_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1991/02/IMG_0677.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "non_orthogonal_line",
+      "word_art_logo",
+      "text_block"
+    ],
+    "pilot": true,
+    "user_example": true,
+    "src_size": [
+      5647,
+      4385
+    ],
+    "crop_norm": [
+      485,
+      75,
+      892,
+      912
+    ],
+    "crop_px": [
+      2739,
+      329,
+      5037,
+      3999
+    ],
+    "width": 2298,
+    "height": 3670,
+    "dpi": 434,
+    "notes": "Длинная S-образная кривая декоративная линия через всю полосу + два логотипа"
+  },
+  {
+    "id": "mts_13_img0878_R",
+    "image": "images/mts_13_img0878_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1991/07 есть фотографии по страницам/IMG_0878.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "photo_no_crisp_borders",
+      "text_block"
+    ],
+    "pilot": true,
+    "user_example": true,
+    "src_size": [
+      5647,
+      4385
+    ],
+    "crop_norm": [
+      462,
+      75,
+      898,
+      905
+    ],
+    "crop_px": [
+      2609,
+      329,
+      5071,
+      3968
+    ],
+    "width": 2462,
+    "height": 3639,
+    "dpi": 434,
+    "notes": "Обтравленное фото автокрана без чётких ортогональных границ + серая плашка"
+  },
+  {
+    "id": "mts_14_img0556_L",
+    "image": "images/mts_14_img0556_L.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/10 есть фотографии по страницам/IMG_0556.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "word_art_slanted",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5813,
+      4419
+    ],
+    "crop_norm": [
+      110,
+      90,
+      505,
+      905
+    ],
+    "crop_px": [
+      639,
+      398,
+      2936,
+      3999
+    ],
+    "width": 2297,
+    "height": 3601,
+    "dpi": 434,
+    "notes": "Веер наклонных строк «НИИМС предлагает» под разными углами"
+  },
+  {
+    "id": "mts_15_img0562_R",
+    "image": "images/mts_15_img0562_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/10 есть фотографии по страницам/IMG_0562.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "word_art_curved",
+      "line_art",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5813,
+      4419
+    ],
+    "crop_norm": [
+      490,
+      95,
+      905,
+      905
+    ],
+    "crop_px": [
+      2848,
+      420,
+      5261,
+      3999
+    ],
+    "width": 2413,
+    "height": 3579,
+    "dpi": 434,
+    "notes": "Круговая надпись вокруг оранжевого глобуса «SII&S» + прямой текст"
+  },
+  {
+    "id": "mts_16_img0618_L",
+    "image": "images/mts_16_img0618_L.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1991/01 есть фотографии по страницам/IMG_0618.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "non_orthogonal_line",
+      "photo_crisp",
+      "table",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5647,
+      4385
+    ],
+    "crop_norm": [
+      115,
+      95,
+      502,
+      910
+    ],
+    "crop_px": [
+      649,
+      417,
+      2835,
+      3990
+    ],
+    "width": 2186,
+    "height": 3573,
+    "dpi": 434,
+    "notes": "Фигурная рамка со скошенными углами + фото трейлера + таблица"
+  },
+  {
+    "id": "mts_17_img0828_R",
+    "image": "images/mts_17_img0828_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/01/IMG_0828.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "color_cover",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5875,
+      4570
+    ],
+    "crop_norm": [
+      495,
+      75,
+      890,
+      910
+    ],
+    "crop_px": [
+      2908,
+      343,
+      5229,
+      4159
+    ],
+    "width": 2321,
+    "height": 3816,
+    "dpi": 434,
+    "notes": "Цветная обложка 1'90 + библиотечный штамп"
+  },
+  {
+    "id": "mts_18_img0874_L",
+    "image": "images/mts_18_img0874_L.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/01/IMG_0874.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "line_art",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5875,
+      4570
+    ],
+    "crop_norm": [
+      110,
+      85,
+      520,
+      905
+    ],
+    "crop_px": [
+      646,
+      388,
+      3055,
+      4136
+    ],
+    "width": 2409,
+    "height": 3748,
+    "dpi": 434,
+    "notes": "Круглая декоративная графика (без прямых границ) + голубая плашка + текст"
+  },
+  {
+    "id": "mts_19_img0886_S",
+    "image": "images/mts_19_img0886_S.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/01/IMG_0886.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_spread",
+    "tags": [
+      "word_art_logo",
+      "line_art",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5875,
+      4570
+    ],
+    "crop_norm": [
+      110,
+      95,
+      900,
+      910
+    ],
+    "crop_px": [
+      646,
+      434,
+      5288,
+      4159
+    ],
+    "width": 4642,
+    "height": 3725,
+    "dpi": 434,
+    "notes": "Рекламный разворот: «РЕКЛАМА» + крупный стилизованный логотип «ИНТЕРГЕО»"
+  },
+  {
+    "id": "mts_20_img0451_R",
+    "image": "images/mts_20_img0451_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/10 есть фотографии по страницам/IMG_0451.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "table",
+      "text_block",
+      "clean_control"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5813,
+      4419
+    ],
+    "crop_norm": [
+      460,
+      95,
+      905,
+      905
+    ],
+    "crop_px": [
+      2674,
+      420,
+      5261,
+      3999
+    ],
+    "width": 2587,
+    "height": 3579,
+    "dpi": 434,
+    "notes": "Таблица 1 + две текстовые колонки (контроль без Word Art)"
+  },
+  {
+    "id": "mts_21_img0464_R",
+    "image": "images/mts_21_img0464_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/10 есть фотографии по страницам/IMG_0464.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "line_art",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5813,
+      4419
+    ],
+    "crop_norm": [
+      472,
+      90,
+      905,
+      900
+    ],
+    "crop_px": [
+      2744,
+      398,
+      5261,
+      3977
+    ],
+    "width": 2517,
+    "height": 3579,
+    "dpi": 434,
+    "notes": "Треугольная эмблема-концовка + две колонки текста"
+  },
+  {
+    "id": "mts_22_img0527_S",
+    "image": "images/mts_22_img0527_S.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/10 есть фотографии по страницам/IMG_0527.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_spread",
+    "tags": [
+      "table",
+      "text_block",
+      "clean_control"
+    ],
+    "pilot": true,
+    "user_example": false,
+    "src_size": [
+      5813,
+      4419
+    ],
+    "crop_norm": [
+      100,
+      90,
+      910,
+      905
+    ],
+    "crop_px": [
+      581,
+      398,
+      5290,
+      3999
+    ],
+    "width": 4709,
+    "height": 3601,
+    "dpi": 434,
+    "notes": "Разворот с тремя таблицами (Таблица 1, 2, 3) и текстом без Word Art (контроль)"
+  },
+  {
+    "id": "mts_23_img0683_L",
+    "image": "images/mts_23_img0683_L.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/11 есть фотографии по страницам/IMG_0683.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "line_art",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5813,
+      4419
+    ],
+    "crop_norm": [
+      102,
+      85,
+      535,
+      910
+    ],
+    "crop_px": [
+      593,
+      376,
+      3110,
+      4021
+    ],
+    "width": 2517,
+    "height": 3645,
+    "dpi": 434,
+    "notes": "Крупная абстрактная штриховая графика + прямой заголовок"
+  },
+  {
+    "id": "mts_24_img0683_R",
+    "image": "images/mts_24_img0683_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/11 есть фотографии по страницам/IMG_0683.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "table",
+      "text_block",
+      "clean_control"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5813,
+      4419
+    ],
+    "crop_norm": [
+      470,
+      85,
+      905,
+      910
+    ],
+    "crop_px": [
+      2732,
+      376,
+      5261,
+      4021
+    ],
+    "width": 2529,
+    "height": 3645,
+    "dpi": 434,
+    "notes": "Формулы + таблица расчёта + две колонки"
+  },
+  {
+    "id": "mts_25_img0528_S",
+    "image": "images/mts_25_img0528_S.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1991/01 есть фотографии по страницам/IMG_0528.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_spread",
+    "tags": [
+      "word_art_logo",
+      "table",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5647,
+      4385
+    ],
+    "crop_norm": [
+      115,
+      90,
+      900,
+      910
+    ],
+    "crop_px": [
+      649,
+      395,
+      5082,
+      3990
+    ],
+    "width": 4433,
+    "height": 3595,
+    "dpi": 434,
+    "notes": "Чёткая прямоугольная оранжевая рамка + логотип «Маркетинг» + титул/содержание 1'91"
+  },
+  {
+    "id": "mts_26_img0620_L",
+    "image": "images/mts_26_img0620_L.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1991/01 есть фотографии по страницам/IMG_0620.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "photo_crisp",
+      "line_art",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5647,
+      4385
+    ],
+    "crop_norm": [
+      105,
+      85,
+      515,
+      912
+    ],
+    "crop_px": [
+      593,
+      373,
+      2908,
+      3999
+    ],
+    "width": 2315,
+    "height": 3626,
+    "dpi": 434,
+    "notes": "Чёткое фото автогидроподъёмников + два мелких логотипа + текст"
+  },
+  {
+    "id": "mts_27_img0848_R",
+    "image": "images/mts_27_img0848_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1991/07 есть фотографии по страницам/IMG_0848.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "word_art_logo",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5647,
+      4385
+    ],
+    "crop_norm": [
+      458,
+      90,
+      905,
+      910
+    ],
+    "crop_px": [
+      2586,
+      395,
+      5111,
+      3990
+    ],
+    "width": 2525,
+    "height": 3595,
+    "dpi": 434,
+    "notes": "Две колонки текста + логотип «M Маркетинг» внизу справа"
+  },
+  {
+    "id": "mts_28_img0871_S",
+    "image": "images/mts_28_img0871_S.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1991/07 есть фотографии по страницам/IMG_0871.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_spread",
+    "tags": [
+      "text_block",
+      "clean_control"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5647,
+      4385
+    ],
+    "crop_norm": [
+      105,
+      85,
+      905,
+      910
+    ],
+    "crop_px": [
+      593,
+      373,
+      5111,
+      3990
+    ],
+    "width": 4518,
+    "height": 3617,
+    "dpi": 434,
+    "notes": "Чистый справочный разворот (меры, 4 колонки) — контроль на ложные Word Art"
+  },
+  {
+    "id": "mts_29_img0712_R",
+    "image": "images/mts_29_img0712_R.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1991/04 есть фотографии по страницам/025_IMG_0712.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "text_block",
+      "clean_control"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5687,
+      4268
+    ],
+    "crop_norm": [
+      452,
+      85,
+      905,
+      912
+    ],
+    "crop_px": [
+      2571,
+      363,
+      5147,
+      3892
+    ],
+    "width": 2576,
+    "height": 3529,
+    "dpi": 434,
+    "notes": "Чистый текст + формулы — контроль на ложные срабатывания"
+  },
+  {
+    "id": "mts_30_img0860_L",
+    "image": "images/mts_30_img0860_L.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/МТС/в работе/пак-6 от Лены (1989-1993) (450 DPI)/МТС/1990/01/IMG_0860.jpg",
+    "publication": "MTS",
+    "layout_kind": "mts_page",
+    "tags": [
+      "text_block",
+      "clean_control"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      5875,
+      4570
+    ],
+    "crop_norm": [
+      85,
+      90,
+      505,
+      905
+    ],
+    "crop_px": [
+      499,
+      411,
+      2967,
+      4136
+    ],
+    "width": 2468,
+    "height": 3725,
+    "dpi": 434,
+    "notes": "Чистый двухколоночный текст с крупным прямым заголовком — контроль"
+  },
+  {
+    "id": "eg_01_1990_0008",
+    "image": "images/eg_01_1990_0008.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1990/01-03 по возможности перефотать некоторые полосы/DSCF0008.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_page",
+    "tags": [
+      "word_art_slanted",
+      "non_orthogonal_line",
+      "line_art",
+      "text_block"
+    ],
+    "pilot": true,
+    "user_example": true,
+    "src_size": [
+      2944,
+      4416
+    ],
+    "crop_norm": [
+      28,
+      35,
+      930,
+      972
+    ],
+    "crop_px": [
+      82,
+      155,
+      2738,
+      4292
+    ],
+    "width": 2656,
+    "height": 4137,
+    "dpi": null,
+    "notes": "Диагональный баннер «Экспресс-ФАКТ» + карикатура + диагональная полоса внизу справа"
+  },
+  {
+    "id": "eg_02_1990_0016",
+    "image": "images/eg_02_1990_0016.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1990/01-03 по возможности перефотать некоторые полосы/DSCF0016.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_page",
+    "tags": [
+      "word_art_vertical",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      2944,
+      4416
+    ],
+    "crop_norm": [
+      55,
+      50,
+      955,
+      945
+    ],
+    "crop_px": [
+      162,
+      221,
+      2812,
+      4173
+    ],
+    "width": 2650,
+    "height": 3952,
+    "dpi": null,
+    "notes": "Вертикальная рубрика слева + 5 плотных газетных колонок"
+  },
+  {
+    "id": "eg_03_1990_0030",
+    "image": "images/eg_03_1990_0030.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1990/01-03 по возможности перефотать некоторые полосы/DSCF0030.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_page",
+    "tags": [
+      "line_art",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      2944,
+      4416
+    ],
+    "crop_norm": [
+      15,
+      42,
+      935,
+      970
+    ],
+    "crop_px": [
+      44,
+      185,
+      2753,
+      4284
+    ],
+    "width": 2709,
+    "height": 4099,
+    "dpi": null,
+    "notes": "Изометрический рисунок внизу + заголовок в рамке + 5 колонок"
+  },
+  {
+    "id": "eg_04_1990_0048",
+    "image": "images/eg_04_1990_0048.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1990/01-03 по возможности перефотать некоторые полосы/DSCF0048.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_page",
+    "tags": [
+      "photo_crisp",
+      "line_art",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      2944,
+      4416
+    ],
+    "crop_norm": [
+      30,
+      50,
+      945,
+      960
+    ],
+    "crop_px": [
+      88,
+      221,
+      2782,
+      4239
+    ],
+    "width": 2694,
+    "height": 4018,
+    "dpi": null,
+    "notes": "Прямоугольное фото в центре + иконка вверху слева + 5 колонок"
+  },
+  {
+    "id": "eg_05_1990_0075",
+    "image": "images/eg_05_1990_0075.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1990/01-03 по возможности перефотать некоторые полосы/DSCF0075.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_page",
+    "tags": [
+      "photo_crisp",
+      "line_art",
+      "word_art_logo",
+      "text_block"
+    ],
+    "pilot": true,
+    "user_example": false,
+    "src_size": [
+      2944,
+      4416
+    ],
+    "crop_norm": [
+      22,
+      50,
+      945,
+      965
+    ],
+    "crop_px": [
+      65,
+      221,
+      2782,
+      4261
+    ],
+    "width": 2717,
+    "height": 4040,
+    "dpi": null,
+    "notes": "Крупная эмблема-глобус + 2 фото + карикатура + плотные колонки"
+  },
+  {
+    "id": "eg_06_1990_0101",
+    "image": "images/eg_06_1990_0101.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1990/01-03 по возможности перефотать некоторые полосы/DSCF0101.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_page",
+    "tags": [
+      "line_art",
+      "photo_no_crisp_borders",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      2944,
+      4416
+    ],
+    "crop_norm": [
+      35,
+      50,
+      950,
+      970
+    ],
+    "crop_px": [
+      103,
+      221,
+      2797,
+      4284
+    ],
+    "width": 2694,
+    "height": 4063,
+    "dpi": null,
+    "notes": "Реклама Ssangyong: мазки кисти без чётких границ + логотип + текст"
+  },
+  {
+    "id": "eg_07_1990_0177",
+    "image": "images/eg_07_1990_0177.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1990/01-03 по возможности перефотать некоторые полосы/DSCF0177.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_page",
+    "tags": [
+      "photo_crisp",
+      "photo_no_crisp_borders",
+      "word_art_slanted",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      2944,
+      4416
+    ],
+    "crop_norm": [
+      20,
+      35,
+      960,
+      972
+    ],
+    "crop_px": [
+      59,
+      155,
+      2826,
+      4292
+    ],
+    "width": 2767,
+    "height": 4137,
+    "dpi": null,
+    "notes": "Первая полоса: шапка + коллаж с наклонными фото + анонсы в рамках"
+  },
+  {
+    "id": "eg_08_1990_0258",
+    "image": "images/eg_08_1990_0258.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1990/01-03 по возможности перефотать некоторые полосы/DSCF0258.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_page",
+    "tags": [
+      "word_art_curved",
+      "line_art",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      2944,
+      4416
+    ],
+    "crop_norm": [
+      40,
+      30,
+      945,
+      965
+    ],
+    "crop_px": [
+      118,
+      132,
+      2782,
+      4261
+    ],
+    "width": 2664,
+    "height": 4129,
+    "dpi": null,
+    "notes": "Круглая печать-карикатура «РУБЛЬ 1990» + карикатура + 5 колонок"
+  },
+  {
+    "id": "eg_09_1990_0338",
+    "image": "images/eg_09_1990_0338.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1990/04-06 1 - нужны доработки/DSCF0338.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_page",
+    "tags": [
+      "line_art",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      2944,
+      4416
+    ],
+    "crop_norm": [
+      30,
+      38,
+      955,
+      970
+    ],
+    "crop_px": [
+      88,
+      168,
+      2812,
+      4284
+    ],
+    "width": 2724,
+    "height": 4116,
+    "dpi": null,
+    "notes": "Две географические карты (Литва) без прямоугольных рамок + 5 колонок"
+  },
+  {
+    "id": "eg_10_1990_0361",
+    "image": "images/eg_10_1990_0361.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1990/04-06 1 - нужны доработки/DSCF0361.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_page",
+    "tags": [
+      "line_art",
+      "table",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      2944,
+      4416
+    ],
+    "crop_norm": [
+      25,
+      38,
+      935,
+      972
+    ],
+    "crop_px": [
+      74,
+      168,
+      2753,
+      4292
+    ],
+    "width": 2679,
+    "height": 4124,
+    "dpi": null,
+    "notes": "Карикатуры («Карикатура-90») + кроссворд + таблица + колонки"
+  },
+  {
+    "id": "eg_11_1990_0430",
+    "image": "images/eg_11_1990_0430.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1990/04-06 1 - нужны доработки/DSCF0430.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_page",
+    "tags": [
+      "word_art_vertical",
+      "table",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      2944,
+      4416
+    ],
+    "crop_norm": [
+      25,
+      38,
+      960,
+      972
+    ],
+    "crop_px": [
+      74,
+      168,
+      2826,
+      4292
+    ],
+    "width": 2752,
+    "height": 4124,
+    "dpi": null,
+    "notes": "Крупная вертикальная надпись «ИНФЛЯЦИЯ» + таблица + плотные колонки"
+  },
+  {
+    "id": "eg_12_1987_0910",
+    "image": "images/eg_12_1987_0910.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1987/01-03 (Химки) н9с11-14 дофотать в Историчке н12с12 просто дофотать/2_0910.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_page",
+    "tags": [
+      "table",
+      "text_block",
+      "clean_control"
+    ],
+    "pilot": true,
+    "user_example": false,
+    "src_size": [
+      2944,
+      4416
+    ],
+    "crop_norm": [
+      10,
+      22,
+      955,
+      975
+    ],
+    "crop_px": [
+      29,
+      97,
+      2812,
+      4306
+    ],
+    "width": 2783,
+    "height": 4209,
+    "dpi": null,
+    "notes": "Сплошная статистическая таблица ЦСУ СССР почти на всю газетную полосу"
+  },
+  {
+    "id": "eg_13_1985_0011",
+    "image": "images/eg_13_1985_0011.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1985/01-03 (Химки)/DSCF0011.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_spread",
+    "tags": [
+      "photo_crisp",
+      "text_block",
+      "clean_control"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      4416,
+      2944
+    ],
+    "crop_norm": [
+      40,
+      35,
+      965,
+      978
+    ],
+    "crop_px": [
+      177,
+      103,
+      4261,
+      2879
+    ],
+    "width": 4084,
+    "height": 2776,
+    "dpi": null,
+    "notes": "Газетный разворот: 2 чётких фото + плотный многоколоночный текст"
+  },
+  {
+    "id": "eg_14_1985_0032",
+    "image": "images/eg_14_1985_0032.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1985/01-03 (Химки)/DSCF0032.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_spread",
+    "tags": [
+      "table",
+      "photo_crisp",
+      "line_art",
+      "word_art_curved",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      4416,
+      2944
+    ],
+    "crop_norm": [
+      50,
+      32,
+      965,
+      978
+    ],
+    "crop_px": [
+      221,
+      94,
+      4261,
+      2879
+    ],
+    "width": 4040,
+    "height": 2785,
+    "dpi": null,
+    "notes": "Газетный разворот: производственный календарь (таблица) + эмблема 1985 + шапка + фото"
+  },
+  {
+    "id": "eg_15_1985_0093",
+    "image": "images/eg_15_1985_0093.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1985/01-03 (Химки)/DSCF0093.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_spread",
+    "tags": [
+      "word_art_curved",
+      "photo_crisp",
+      "line_art",
+      "text_block"
+    ],
+    "pilot": true,
+    "user_example": false,
+    "src_size": [
+      4416,
+      2944
+    ],
+    "crop_norm": [
+      42,
+      32,
+      965,
+      978
+    ],
+    "crop_px": [
+      185,
+      94,
+      4261,
+      2879
+    ],
+    "width": 4076,
+    "height": 2785,
+    "dpi": null,
+    "notes": "Газетный разворот: волнистый заголовок «Если б столько Аиста» + карикатура + 3 фото"
+  },
+  {
+    "id": "eg_16_1985_0154",
+    "image": "images/eg_16_1985_0154.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1985/01-03 (Химки)/DSCF0154.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_spread",
+    "tags": [
+      "chart",
+      "photo_crisp",
+      "line_art",
+      "text_block"
+    ],
+    "pilot": true,
+    "user_example": false,
+    "src_size": [
+      4416,
+      2944
+    ],
+    "crop_norm": [
+      45,
+      30,
+      968,
+      978
+    ],
+    "crop_px": [
+      199,
+      88,
+      4275,
+      2879
+    ],
+    "width": 4076,
+    "height": 2791,
+    "dpi": null,
+    "notes": "Газетный разворот: столбчатый график «Рост фондов» + карикатуры + 2 фото + шапка"
+  },
+  {
+    "id": "eg_17_1982_0041",
+    "image": "images/eg_17_1982_0041.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1982/01-03 (Химки) сборный/037_DSCF0041.новый.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_spread",
+    "tags": [
+      "photo_crisp",
+      "line_art",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      4416,
+      2944
+    ],
+    "crop_norm": [
+      50,
+      28,
+      960,
+      975
+    ],
+    "crop_px": [
+      221,
+      82,
+      4239,
+      2870
+    ],
+    "width": 4018,
+    "height": 2788,
+    "dpi": null,
+    "notes": "Газетный разворот: 2 фото + карта Камеруна + декоративная виньетка"
+  },
+  {
+    "id": "eg_18_1982_0126",
+    "image": "images/eg_18_1982_0126.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1982/01-03 (Химки) сборный/121_DSCF0126.старый.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_spread",
+    "tags": [
+      "chart",
+      "photo_crisp",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      4416,
+      2944
+    ],
+    "crop_norm": [
+      38,
+      25,
+      968,
+      978
+    ],
+    "crop_px": [
+      168,
+      74,
+      4275,
+      2879
+    ],
+    "width": 4107,
+    "height": 2805,
+    "dpi": null,
+    "notes": "Газетный разворот: линейный график «США: рост госдолга» + 2 фото"
+  },
+  {
+    "id": "eg_19_1975_0060",
+    "image": "images/eg_19_1975_0060.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1975/01-06 готово/1_0060.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_spread",
+    "tags": [
+      "chart",
+      "photo_crisp",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      4416,
+      2944
+    ],
+    "crop_norm": [
+      42,
+      25,
+      972,
+      978
+    ],
+    "crop_px": [
+      185,
+      74,
+      4292,
+      2879
+    ],
+    "width": 4107,
+    "height": 2805,
+    "dpi": null,
+    "notes": "Газетный разворот: круговая диаграмма внизу слева + фото справа + плотный текст"
+  },
+  {
+    "id": "eg_20_1975_1100",
+    "image": "images/eg_20_1975_1100.jpg",
+    "source": "/mnt/dump3/yandex_disk_linux_baby_zergling/Общее/Фотки/ЭГ/в работе/1975/01-06 готово/1_1100.RAF",
+    "publication": "EG",
+    "layout_kind": "eg_spread",
+    "tags": [
+      "line_art",
+      "chart",
+      "photo_crisp",
+      "text_block"
+    ],
+    "pilot": false,
+    "user_example": false,
+    "src_size": [
+      4416,
+      2944
+    ],
+    "crop_norm": [
+      42,
+      22,
+      972,
+      978
+    ],
+    "crop_px": [
+      185,
+      65,
+      4292,
+      2879
+    ],
+    "width": 4107,
+    "height": 2814,
+    "dpi": null,
+    "notes": "Газетный разворот: блок-схема внизу справа + фото слева + плотный текст"
+  }
+]

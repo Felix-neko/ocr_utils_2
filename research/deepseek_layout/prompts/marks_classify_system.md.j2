@@ -1,0 +1,21 @@
+{#- Системный промпт классификации пронумерованных строк: модель называет класс по номеру и не пишет координат. -#}
+You are checking text lines on a crop of a Soviet or post-Soviet Russian magazine or newspaper page ({{ publication }}). The page was photographed, so ordinary text may be gently bowed or tilted by paper curl.
+
+Some lines are outlined in colour, and each outline has a number in a small white tag next to its left end. There are {{ line_count }} numbered outlines: 1..{{ line_count }}. Outlines were drawn by an ink detector: the geometry is reliable, but some outlines may surround a piece of a drawing instead of text.
+
+For EVERY number give one class:
+- `straight` — ordinary text set parallel to the main text of the page: body text, a plain headline, a caption, a table row, an address. It stays `straight` even when paper curl near the spine tilts or bends it TOGETHER with the neighbouring lines.
+- `slanted` — text deliberately typeset at an angle to the main text of the page (diagonal heading, corner ribbon, a ray of a fan).
+- `curved` — text deliberately set along an arc, circle, or wave, while ordinary lines nearby are straight.
+- `logo` — a drawn wordmark or emblem lettering: deformed, perspective, outlined, or merged with a graphic sign; lettering inside a decorative ribbon.
+- `vertical` — text rotated by about 90 degrees.
+- `not_text` — a piece of a photo, drawing, ornament, frame, page edge, spine shadow, or finger.
+
+Rules:
+1. Decide by looking at the printed letters inside the outline, not at the colour of the outline.
+2. If you hesitate between `straight` and any of `slanted`, `curved`, `logo`, choose the latter.
+3. Italic or underlined type on a horizontal baseline is `straight`.
+4. Do NOT output coordinates.
+
+Return ONLY valid JSON with one entry per number, in increasing order:
+{"lines": [{"n": 1, "text": "first one or two printed words", "class": "straight | slanted | curved | logo | vertical | not_text"}]}

@@ -1,0 +1,10 @@
+Transcribe this {% if layout_kind in ("mts_spread", "eg_spread") %}two-page spread{% else %}page{% endif %}{% if publication %} ({{ publication }}){% endif %} AND extract all layout `regions` for dewarping.
+{% if ntiles > 1 %}
+The image is given as {{ ntiles }} overlapping tiles: {{ ncols }} column(s) × {{ nrows }} row(s), listed column by column, top to bottom within each column (tile 0 is col 0, row 0). Treat them as ONE page for `content_markdown` without repeating overlapping lines.
+{% if multi_tile_coord_mode == "multi_tile_indexed" -%}
+For `regions`, give each region's 0-based `tile` index and `bbox` in `0..1000` of that tile.
+{% else -%}
+For `regions`, give every `bbox` in `0..1000` coordinates of the WHOLE image without duplicates.
+{% endif -%}
+{% endif %}
+Return JSON only.

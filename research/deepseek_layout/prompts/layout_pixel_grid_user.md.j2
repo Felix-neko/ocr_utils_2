@@ -1,0 +1,4 @@
+Analyze the content layout of this image tile ({{ tile_width }}×{{ tile_height }} px){% if publication %} ({{ publication }}){% endif %}.
+Read ALL `bbox`{% if with_quad %} and `quad`{% endif %} coordinates in integer PIXELS (`x` in `0..{{ tile_width }}`, `y` in `0..{{ tile_height }}`) directly from the visible {{ grid_step_px }} px coordinate grid.
+Find all `photo`, `line_art`, `chart`, `table`, `text_block`, `word_art`, and `non_orthogonal_line` regions, paying special attention to slanted/curved/vertical/logo `word_art`, non-orthogonal printed lines, and accurate `crisp_edges` on `photo`/`line_art`.
+Return JSON only.
