@@ -17,6 +17,7 @@ from ocr_utils_2.spread_marks.detect import (
     frame_measures,
     issue_folders,
     page_rules,
+    pair_thresholds,
     paper_rows,
 )
 
@@ -192,3 +193,36 @@ def test_issue_folders_skip_hidden(tmp_path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"x")
     assert issue_folders(tmp_path) == [tmp_path / "1990/01", tmp_path / "1990/02"]
+
+
+def _chain(issue: str, count: int, strong: int, weak_share: float) -> tuple[list[FrameFeatures], list[PairRow]]:
+    """Выпуск из ``count`` кадров: ``strong`` пар с долей 0.3, затем пары с долей ``weak_share``."""
+    frames = [_features(f"{issue}/IMG_{k:04d}.jpg", k, count) for k in range(count)]
+    pairs = []
+    for k in range(0, count - 1, 2):
+        share = 0.3 if k // 2 < strong else weak_share
+        a, b = frames[k], frames[k + 1]
+        pairs.append(PairRow("within", a.key, b.key, a.path, b.path, share, 0.9, 0.0, 50.0))
+    return frames, pairs
+
+
+@pytest.mark.parametrize(
+    ("strong", "expected"),
+    [
+        (5, 0.025),  # 10 из 20 кадров в парах при обычном пороге — тугой переплёт
+        (2, 0.06),  # 4 из 20 — обычный выпуск
+    ],
+)
+def test_pair_thresholds_lower_in_tight_binding(strong: int, expected: float) -> None:
+    frames, pairs = _chain("1990/04", 20, strong, 0.04)
+    assert pair_thresholds(frames, pairs) == {"1990/04": expected}
+
+
+def test_weak_pairs_become_candidates_only_in_tight_issue() -> None:
+    tight_frames, tight_pairs = _chain("1990/04", 20, 5, 0.04)
+    loose_frames, loose_pairs = _chain("1990/05", 20, 2, 0.04)
+    found = {c.key for c in candidates(tight_frames + loose_frames, tight_pairs + loose_pairs, boundary_k=1)}
+    tight_weak = tight_frames[12].key
+    loose_weak = loose_frames[12].key
+    assert tight_weak in found
+    assert loose_weak not in found

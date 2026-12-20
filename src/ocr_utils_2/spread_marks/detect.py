@@ -64,6 +64,11 @@ FOLD_COLS_NEAR, FOLD_COLS_FAR = 0.005, 0.04
 # Мера повёрнутости шумит на пустых страницах и не отличает повёрнутые таблицы на каждой странице от одной общей:
 # на листах показывается, в отбор не входит.
 PAIR_SHARE_MIN = 0.06
+# Тугой переплёт: если пар при PAIR_SHARE_MIN не меньше этой доли кадров выпуска, разворот обычно снят дважды
+# целиком, и часть пар даёт меньше общих точек (палец, выгиб). Для пар внутри такого выпуска порог ниже.
+# ЭКО 1987/04, 1988/10, 1990/04: при 0.06 найдено 233 пары из 264, при 0.025 — все (минимум 0.0315).
+TIGHT_PAIR_FRACTION = 1 / 3
+PAIR_SHARE_TIGHT = 0.025
 
 
 @dataclass(frozen=True)
@@ -485,6 +490,51 @@ def one_table_across(m: FrameFeatures) -> bool:
     )
 
 
+def pair_thresholds(
+    measures: list[FrameFeatures],
+    pairs: list[PairRow],
+    pair_share_min: float = PAIR_SHARE_MIN,
+    tight_share: float = PAIR_SHARE_TIGHT,
+    tight_fraction: float = TIGHT_PAIR_FRACTION,
+) -> dict[str, float]:
+    """Порог доли общих точек для пар внутри каждого выпуска.
+
+    Args:
+        measures: Признаки кадров.
+        pairs: Похожие пары.
+        pair_share_min: Обычный порог.
+        tight_share: Порог в выпуске с тугим переплётом.
+        tight_fraction: Доля кадров выпуска в парах (при обычном пороге), с которой переплёт считается тугим.
+
+    Returns:
+        Порог по ключу выпуска; выпуска без кадров в ``measures`` в словаре нет.
+    """
+    frames_by_issue: dict[str, int] = {}
+    issue_of: dict[str, str] = {}
+    for m in measures:
+        frames_by_issue[m.issue] = frames_by_issue.get(m.issue, 0) + 1
+        issue_of[m.key] = m.issue
+    paired: dict[str, set[str]] = {issue: set() for issue in frames_by_issue}
+    for row in pairs:
+        if row.kind != "within" or row.share < pair_share_min:
+            continue
+        for key in (row.key_a, row.key_b):
+            if key in issue_of:
+                paired[issue_of[key]].add(key)
+    thresholds = {}
+    for issue, count in frames_by_issue.items():
+        tight = len(paired[issue]) >= tight_fraction * count
+        thresholds[issue] = tight_share if tight else pair_share_min
+    return thresholds
+
+
+def pair_selected(row: PairRow, thresholds: dict[str, float], pair_share_min: float = PAIR_SHARE_MIN) -> bool:
+    """Пара проходит порог: внутри выпуска — порог выпуска, на стыке — обычный."""
+    issue = row.key_a.rsplit("/", 1)[0]
+    limit = thresholds.get(issue, pair_share_min) if row.kind == "within" else pair_share_min
+    return row.share >= limit
+
+
 def candidates(
     measures: list[FrameFeatures],
     pairs: list[PairRow],
@@ -499,12 +549,14 @@ def candidates(
         pairs: Похожие пары.
         boundary_k: Граничных кадров с каждого края.
         cross_rules_min: Линеек через сгиб для «не резать» (дальше — проверка ``one_table_across``).
-        pair_share_min: Порог доли общих точек для пары одного разворота.
+        pair_share_min: Порог доли общих точек для пары одного разворота (в тугом переплёте ниже, см.
+            ``pair_thresholds``).
 
     Returns:
         Кандидаты в порядке кадров.
     """
     kinds: dict[str, list[str]] = {m.key: [] for m in measures}
+    thresholds = pair_thresholds(measures, pairs, pair_share_min)
     best_pair: dict[str, PairRow] = {}
     for m in measures:
         if m.position < boundary_k:
@@ -514,7 +566,7 @@ def candidates(
         if m.cross_rules >= cross_rules_min and one_table_across(m):
             kinds[m.key].append("no_split")
     for row in pairs:
-        if row.share < pair_share_min:
+        if not pair_selected(row, thresholds, pair_share_min):
             continue
         label = "seam_pair" if row.kind == "across" else "pair"
         for key in (row.key_a, row.key_b):
