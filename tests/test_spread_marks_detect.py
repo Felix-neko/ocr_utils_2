@@ -17,8 +17,9 @@ from ocr_utils_2.spread_marks.detect import (
     frame_measures,
     issue_folders,
     page_rules,
-    pair_thresholds,
     paper_rows,
+    read_pairs_csv,
+    write_outputs,
 )
 
 PAGE = (225, 225, 215)
@@ -175,9 +176,9 @@ def test_pairs_label_within_and_across_with_best_partner() -> None:
     b = _features("1990/01/IMG_0011.jpg", 11, 20)
     c = _features("1990/02/IMG_0012.jpg", 10, 20)
     pairs = [
-        PairRow("within", a.key, b.key, a.path, b.path, 0.3, 0.95, 0.1, 80.0),
+        PairRow("within", a.key, b.key, a.path, b.path, 0.3, 0.95, 0.1, 80.0, 0.9, 0.2, 0.8, 0.1),
         PairRow("across", a.key, c.key, a.path, c.path, 0.8, 0.99, 0.98, 0.5),
-        PairRow("within", b.key, c.key, b.path, c.path, 0.01, 0.0, 0.0, 0.0),  # ниже порога
+        PairRow("within", b.key, c.key, b.path, c.path, 0.01, 0.0, 0.0, 0.0, 0.3, 0.2, 0.1, 0.1),  # ниже порога
     ]
     found = {cand.key: cand for cand in candidates([a, b, c], pairs)}
     assert found[a.key].kinds == "pair;seam_pair"
@@ -195,34 +196,42 @@ def test_issue_folders_skip_hidden(tmp_path: Path) -> None:
     assert issue_folders(tmp_path) == [tmp_path / "1990/01", tmp_path / "1990/02"]
 
 
-def _chain(issue: str, count: int, strong: int, weak_share: float) -> tuple[list[FrameFeatures], list[PairRow]]:
-    """Выпуск из ``count`` кадров: ``strong`` пар с долей 0.3, затем пары с долей ``weak_share``."""
-    frames = [_features(f"{issue}/IMG_{k:04d}.jpg", k, count) for k in range(count)]
-    pairs = []
-    for k in range(0, count - 1, 2):
-        share = 0.3 if k // 2 < strong else weak_share
-        a, b = frames[k], frames[k + 1]
-        pairs.append(PairRow("within", a.key, b.key, a.path, b.path, share, 0.9, 0.0, 50.0))
-    return frames, pairs
+def _within(a: FrameFeatures, b: FrameFeatures, share: float, cov: float, covp: float) -> PairRow:
+    return PairRow("within", a.key, b.key, a.path, b.path, share, 0.9, 0.1, 50.0, cov, 0.0, covp, 0.0)
 
 
 @pytest.mark.parametrize(
-    ("strong", "expected"),
+    ("share", "cov", "covp", "selected"),
     [
-        (5, 0.025),  # 10 из 20 кадров в парах при обычном пороге — тугой переплёт
-        (2, 0.06),  # 4 из 20 — обычный выпуск
+        (0.035, 0.3, 0.27, True),  # тугой переплёт: общих точек мало, ровная страница покрыта
+        (0.2, 0.3, 0.15, False),  # соседний разворот со сходной вёрсткой: общих много, но скучены
+        (0.02, 0.5, 0.05, True),  # карточка на цветной обложке: путь через cov
     ],
 )
-def test_pair_thresholds_lower_in_tight_binding(strong: int, expected: float) -> None:
-    frames, pairs = _chain("1990/04", 20, strong, 0.04)
-    assert pair_thresholds(frames, pairs) == {"1990/04": expected}
+def test_within_pairs_selected_by_page_coverage(share: float, cov: float, covp: float, selected: bool) -> None:
+    a = _features("1990/04/IMG_0010.jpg", 10, 20)
+    b = _features("1990/04/IMG_0011.jpg", 11, 20)
+    found = {c.key for c in candidates([a, b], [_within(a, b, share, cov, covp)], boundary_k=1)}
+    assert (a.key in found) is selected
+    assert (b.key in found) is selected
 
 
-def test_weak_pairs_become_candidates_only_in_tight_issue() -> None:
-    tight_frames, tight_pairs = _chain("1990/04", 20, 5, 0.04)
-    loose_frames, loose_pairs = _chain("1990/05", 20, 2, 0.04)
-    found = {c.key for c in candidates(tight_frames + loose_frames, tight_pairs + loose_pairs, boundary_k=1)}
-    tight_weak = tight_frames[12].key
-    loose_weak = loose_frames[12].key
-    assert tight_weak in found
-    assert loose_weak not in found
+def test_best_partner_is_strongest_relative_to_threshold() -> None:
+    a = _features("1990/04/IMG_0010.jpg", 10, 20)
+    b = _features("1990/04/IMG_0011.jpg", 11, 20)
+    c = _features("1990/04/IMG_0012.jpg", 12, 20)
+    pairs = [_within(a, b, 0.5, 0.3, 0.25), _within(a, c, 0.05, 0.6, 0.6)]
+    found = {cand.key: cand for cand in candidates([a, b, c], pairs, boundary_k=1)}
+    assert found[a.key].pair == c.key
+
+
+def test_pairs_csv_round_trip_and_old_format(tmp_path: Path) -> None:
+    a = _features("1990/04/IMG_0010.jpg", 10, 20)
+    b = _features("1990/04/IMG_0011.jpg", 11, 20)
+    row = _within(a, b, 0.035, 0.3, 0.27)
+    paths = write_outputs([a, b], [row], [], tmp_path)
+    assert read_pairs_csv(paths["pairs"]) == [row]
+    old = tmp_path / "old_pairs.csv"
+    old.write_text("kind,key_a,key_b,path_a,path_b,share,share_left,share_right,shift_px\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="перезапустите detect"):
+        read_pairs_csv(old)

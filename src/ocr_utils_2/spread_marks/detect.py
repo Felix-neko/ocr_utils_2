@@ -8,6 +8,8 @@
 - Стык выпусков: граничные кадры соседних папок сравниваются AKAZE. Один и тот же разворот «задняя обложка
   выпуска N | передняя N+1» часто снят в обе папки.
 - Пары внутри выпуска: соседние кадры (через 1 и 2) одного разворота — карточка, поднятая страница или повтор.
+  Пару выдаёт покрытие страниц инлаерами своей гомографии (``spread_marks.page_match``): оно находит и пары
+  тугого переплёта, где доля общих точек мала.
 - «Не резать»: длинные линейки, которые с обеих сторон сгиба стоят на одной высоте, и повёрнутый текст на
   обеих половинах.
 """
@@ -28,6 +30,7 @@ from ocr_utils_2.frame_flags.neighbors import Features, PairScore, frame_feature
 from ocr_utils_2.spread_defects.frames import FRAME_SUFFIXES, Frame, iter_issue, read_rgb
 from ocr_utils_2.spread_defects.gutter import WORK_WIDTH, build_masks, find_fold
 from ocr_utils_2.spread_marks.marks import file_sha256
+from ocr_utils_2.spread_marks.page_match import PageMatch, match_strength, page_match, paper_mask, same_spread
 
 # Сколько кадров с каждого края выпуска смотреть как граничные.
 BOUNDARY_K = 3
@@ -63,12 +66,10 @@ PAGE_RULES_ROTATED = 20
 FOLD_COLS_NEAR, FOLD_COLS_FAR = 0.005, 0.04
 # Мера повёрнутости шумит на пустых страницах и не отличает повёрнутые таблицы на каждой странице от одной общей:
 # на листах показывается, в отбор не входит.
+# Порог доли общих точек одной гомографии для пар стыка соседних выпусков. Пары внутри выпуска отбирает
+# page_match.same_spread: доля общих точек теряла пары тугого переплёта (ЭКО) и давала ложные на соседних
+# разворотах (research/pair_matching).
 PAIR_SHARE_MIN = 0.06
-# Тугой переплёт: если пар при PAIR_SHARE_MIN не меньше этой доли кадров выпуска, разворот обычно снят дважды
-# целиком, и часть пар даёт меньше общих точек (палец, выгиб). Для пар внутри такого выпуска порог ниже.
-# ЭКО 1987/04, 1988/10, 1990/04: при 0.06 найдено 233 пары из 264, при 0.025 — все (минимум 0.0315).
-TIGHT_PAIR_FRACTION = 1 / 3
-PAIR_SHARE_TIGHT = 0.025
 
 
 @dataclass(frozen=True)
@@ -339,12 +340,19 @@ def _measure_task(args: tuple[Frame, int, int]) -> FrameFeatures:
     return frame_measures(*args)
 
 
-def _features_task(path: Path) -> Features:
-    return frame_features(path)
+def _features_task(args: tuple[Path, bool]) -> tuple[Features, Array | None]:
+    path, with_paper = args
+    return frame_features(path), paper_mask(path) if with_paper else None
 
 
-def _pair_task(args: tuple[str, Features, str, Features]) -> PairScore:
-    return pair_score(*args)
+def _pair_task(
+    args: tuple[str, Features, str, Features, float | None, Array | None],
+) -> tuple[PairScore, PageMatch]:
+    key_a, feat_a, key_b, feat_b, fold_a, paper_a = args
+    score = pair_score(key_a, feat_a, key_b, feat_b)
+    if fold_a is None or paper_a is None:
+        return score, PageMatch()
+    return score, page_match(feat_a, fold_a, paper_a, feat_b)
 
 
 @dataclass(frozen=True)
@@ -356,6 +364,8 @@ class PairRow:
         key_a, key_b: Ключи кадров (``a`` раньше по порядку).
         path_a, path_b: Пути кадров (кадр соседнего выпуска может не попасть в ``frames.csv``).
         share, share_left, share_right, shift_px: Оценки ``frame_flags.neighbors``.
+        cov_l, cov_r, covp_l, covp_r: Покрытие страниц кадра A (``page_match.PageMatch``); только у ``within``,
+            у ``across`` нули.
     """
 
     kind: str
@@ -367,6 +377,15 @@ class PairRow:
     share_left: float
     share_right: float
     shift_px: float
+    cov_l: float = 0.0
+    cov_r: float = 0.0
+    covp_l: float = 0.0
+    covp_r: float = 0.0
+
+    @property
+    def page_match(self) -> PageMatch:
+        """Покрытие страниц пары."""
+        return PageMatch(self.cov_l, self.cov_r, self.covp_l, self.covp_r)
 
 
 def detect(
@@ -420,19 +439,40 @@ def detect(
                 for fb in issues[nxt][:boundary_k]:
                     pair_jobs.append(("across", fa, fb))
         unique = sorted({f.path for _, fa, fb in pair_jobs for f in (fa, fb)})
-        feats = dict(zip(unique, pool.map(_features_task, unique, chunksize=2), strict=True))
-        scores = list(
-            pool.map(
-                _pair_task,
-                [(fa.key, feats[fa.path], fb.key, feats[fb.path]) for _, fa, fb in pair_jobs],
-                chunksize=4,
+        # Маска бумаги нужна только первому кадру пары внутри выпуска: по его страницам считается покрытие.
+        need_paper = {fa.path for kind, fa, _ in pair_jobs if kind == "within"}
+        feature_jobs = [(path, path in need_paper) for path in unique]
+        feats = dict(zip(unique, pool.map(_features_task, feature_jobs, chunksize=2), strict=True))
+        fold = {m.key: m.fold_x for m in measures}
+        pair_inputs = [
+            (
+                fa.key,
+                feats[fa.path][0],
+                fb.key,
+                feats[fb.path][0],
+                fold.get(fa.key) if kind == "within" else None,
+                feats[fa.path][1] if kind == "within" else None,
             )
-        )
+            for kind, fa, fb in pair_jobs
+        ]
+        scores = list(pool.map(_pair_task, pair_inputs, chunksize=4))
     pairs = [
         PairRow(
-            kind, s.frame_a, s.frame_b, str(fa.path), str(fb.path), s.share, s.share_left, s.share_right, s.shift_px
+            kind,
+            s.frame_a,
+            s.frame_b,
+            str(fa.path),
+            str(fb.path),
+            s.share,
+            s.share_left,
+            s.share_right,
+            s.shift_px,
+            pm.cov_l,
+            pm.cov_r,
+            pm.covp_l,
+            pm.covp_r,
         )
-        for (kind, fa, fb), s in zip(pair_jobs, scores, strict=True)
+        for (kind, fa, fb), (s, pm) in zip(pair_jobs, scores, strict=True)
     ]
     return measures, pairs
 
@@ -490,49 +530,18 @@ def one_table_across(m: FrameFeatures) -> bool:
     )
 
 
-def pair_thresholds(
-    measures: list[FrameFeatures],
-    pairs: list[PairRow],
-    pair_share_min: float = PAIR_SHARE_MIN,
-    tight_share: float = PAIR_SHARE_TIGHT,
-    tight_fraction: float = TIGHT_PAIR_FRACTION,
-) -> dict[str, float]:
-    """Порог доли общих точек для пар внутри каждого выпуска.
-
-    Args:
-        measures: Признаки кадров.
-        pairs: Похожие пары.
-        pair_share_min: Обычный порог.
-        tight_share: Порог в выпуске с тугим переплётом.
-        tight_fraction: Доля кадров выпуска в парах (при обычном пороге), с которой переплёт считается тугим.
-
-    Returns:
-        Порог по ключу выпуска; выпуска без кадров в ``measures`` в словаре нет.
-    """
-    frames_by_issue: dict[str, int] = {}
-    issue_of: dict[str, str] = {}
-    for m in measures:
-        frames_by_issue[m.issue] = frames_by_issue.get(m.issue, 0) + 1
-        issue_of[m.key] = m.issue
-    paired: dict[str, set[str]] = {issue: set() for issue in frames_by_issue}
-    for row in pairs:
-        if row.kind != "within" or row.share < pair_share_min:
-            continue
-        for key in (row.key_a, row.key_b):
-            if key in issue_of:
-                paired[issue_of[key]].add(key)
-    thresholds = {}
-    for issue, count in frames_by_issue.items():
-        tight = len(paired[issue]) >= tight_fraction * count
-        thresholds[issue] = tight_share if tight else pair_share_min
-    return thresholds
+def pair_selected(row: PairRow, pair_share_min: float = PAIR_SHARE_MIN) -> bool:
+    """Похожа ли пара на один разворот: внутри выпуска — по покрытию страниц, на стыке — по доле общих точек."""
+    if row.kind == "within":
+        return same_spread(row.page_match)
+    return row.share >= pair_share_min
 
 
-def pair_selected(row: PairRow, thresholds: dict[str, float], pair_share_min: float = PAIR_SHARE_MIN) -> bool:
-    """Пара проходит порог: внутри выпуска — порог выпуска, на стыке — обычный."""
-    issue = row.key_a.rsplit("/", 1)[0]
-    limit = thresholds.get(issue, pair_share_min) if row.kind == "within" else pair_share_min
-    return row.share >= limit
+def pair_strength(row: PairRow, pair_share_min: float = PAIR_SHARE_MIN) -> float:
+    """Сила пары в долях её порога (не меньше 1 — пара): сравнимые числа для пар внутри выпуска и на стыке."""
+    if row.kind == "within":
+        return match_strength(row.page_match)
+    return row.share / pair_share_min
 
 
 def candidates(
@@ -549,14 +558,12 @@ def candidates(
         pairs: Похожие пары.
         boundary_k: Граничных кадров с каждого края.
         cross_rules_min: Линеек через сгиб для «не резать» (дальше — проверка ``one_table_across``).
-        pair_share_min: Порог доли общих точек для пары одного разворота (в тугом переплёте ниже, см.
-            ``pair_thresholds``).
+        pair_share_min: Порог доли общих точек для пары стыка (пары внутри выпуска — ``pair_selected``).
 
     Returns:
         Кандидаты в порядке кадров.
     """
     kinds: dict[str, list[str]] = {m.key: [] for m in measures}
-    thresholds = pair_thresholds(measures, pairs, pair_share_min)
     best_pair: dict[str, PairRow] = {}
     for m in measures:
         if m.position < boundary_k:
@@ -566,14 +573,16 @@ def candidates(
         if m.cross_rules >= cross_rules_min and one_table_across(m):
             kinds[m.key].append("no_split")
     for row in pairs:
-        if not pair_selected(row, thresholds, pair_share_min):
+        if not pair_selected(row, pair_share_min):
             continue
         label = "seam_pair" if row.kind == "across" else "pair"
         for key in (row.key_a, row.key_b):
             if key in kinds:
                 if label not in kinds[key]:
                     kinds[key].append(label)
-                if key not in best_pair or row.share > best_pair[key].share:
+                if key not in best_pair or pair_strength(row, pair_share_min) > pair_strength(
+                    best_pair[key], pair_share_min
+                ):
                     best_pair[key] = row
     result = []
     for m in measures:
@@ -632,10 +641,19 @@ def read_frames_csv(path: Path) -> list[FrameFeatures]:
 
 
 def read_pairs_csv(path: Path) -> list[PairRow]:
-    """Читает ``pairs.csv`` обратно в ``PairRow``."""
+    """Читает ``pairs.csv`` обратно в ``PairRow``.
+
+    Raises:
+        ValueError: Файл записан прежней версией ``detect`` (без покрытия страниц): её отбор пар другой.
+    """
+    names = [f.name for f in fields(PairRow)]
     out = []
     with path.open(encoding="utf-8", newline="") as fh:
-        for row in csv.DictReader(fh):
+        reader = csv.DictReader(fh)
+        missing = [name for name in names if name not in (reader.fieldnames or [])]
+        if missing:
+            raise ValueError(f"{path}: нет столбцов {', '.join(missing)} — перезапустите detect")
+        for row in reader:
             out.append(
                 PairRow(
                     row["kind"],
@@ -647,6 +665,10 @@ def read_pairs_csv(path: Path) -> list[PairRow]:
                     float(row["share_left"]),
                     float(row["share_right"]),
                     float(row["shift_px"]),
+                    float(row["cov_l"]),
+                    float(row["cov_r"]),
+                    float(row["covp_l"]),
+                    float(row["covp_r"]),
                 )
             )
     return out

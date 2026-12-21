@@ -23,7 +23,6 @@ from ocr_utils_2.spread_marks.detect import (
     FrameFeatures,
     PairRow,
     pair_selected,
-    pair_thresholds,
     read_frames_csv,
     read_pairs_csv,
 )
@@ -220,7 +219,6 @@ def sheet_jobs(out_dir: Path, boundary_k: int, all_frames: bool = False) -> list
     measures = read_frames_csv(out_dir / "frames.csv")
     pairs = read_pairs_csv(out_dir / "pairs.csv")
     kinds = _load_kinds(out_dir)
-    thresholds = pair_thresholds(measures, pairs)
     sheets = out_dir / "sheets"
     by_issue: dict[str, list[FrameFeatures]] = defaultdict(list)
     for m in measures:
@@ -259,11 +257,11 @@ def sheet_jobs(out_dir: Path, boundary_k: int, all_frames: bool = False) -> list
         )
         jobs.append(SheetJob(str(sheets / "boundary" / f"{_safe(issue)}.jpg"), header, tuple(tiles), columns, THUMB_W))
     for p in pairs:
-        if p.kind != "within" or not pair_selected(p, thresholds):
+        if p.kind != "within" or not pair_selected(p):
             continue
         header = (
-            f"{p.key_a} ↔ {Path(p.key_b).name}: общих {p.share:.2f}, слева {p.share_left:.2f}, "
-            f"справа {p.share_right:.2f}",
+            f"{p.key_a} ↔ {Path(p.key_b).name}: покрытие страниц на бумаге {p.covp_l:.2f} | {p.covp_r:.2f}, "
+            f"всего {p.cov_l:.2f} | {p.cov_r:.2f}; общих {p.share:.2f}",
             "Где поднята страница или карточка, какой кадр ничего не добавляет?",
         )
         pair_tiles = (Tile(p.path_a, (Path(p.path_a).name,), OWN), Tile(p.path_b, (Path(p.path_b).name,), OWN))
