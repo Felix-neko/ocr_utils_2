@@ -12,6 +12,9 @@
 Пара — один разворот, если ``covp`` лучшей страницы не меньше ``COVP_MIN`` или ``cov`` — не меньше ``COV_MIN``.
 Второй путь нужен для кадров с библиотечной карточкой на цветной обложке: маска бумаги отбрасывает обложку.
 Калибровка и неудачные варианты — ``research/pair_matching/README.md``.
+
+Совпадения точек ищет ``frame_flags.neighbors.pair_score``: модуль получает их готовыми, чтобы не сопоставлять
+дескрипторы дважды. Здесь же — сгиб и маска бумаги кадра A, которые для этого нужны.
 """
 
 from __future__ import annotations
@@ -23,7 +26,9 @@ import cv2
 import numpy as np
 
 from ocr_utils_2._review import Array
-from ocr_utils_2.frame_flags.neighbors import RATIO, Features
+from ocr_utils_2.spread_defects.frames import read_rgb
+from ocr_utils_2.spread_defects.gutter import WORK_WIDTH as FOLD_WIDTH
+from ocr_utils_2.spread_defects.gutter import find_fold
 
 # Порог MAGSAC++ на копии шириной frame_flags.neighbors.WORK_WIDTH (1400 px), пиксели.
 MAGSAC_PX = 5.0
@@ -77,6 +82,18 @@ def same_spread(match: PageMatch, covp_min: float = COVP_MIN, cov_min: float = C
 def match_strength(match: PageMatch, covp_min: float = COVP_MIN, cov_min: float = COV_MIN) -> float:
     """Сила пары в долях порога: не меньше 1 — пара. Позволяет выбрать лучшую из нескольких пар кадра."""
     return max(match.covp / covp_min, match.cov / cov_min)
+
+
+def frame_fold(path: Path) -> float:
+    """Сгиб кадра у середины высоты, доля ширины (как ``fold_x`` в ``spread_marks detect``)."""
+    rgb = read_rgb(path, reduce=2)
+    h, w = rgb.shape[:2]
+    work_h = max(1, int(h * FOLD_WIDTH / w))
+    small = cv2.resize(rgb, (FOLD_WIDTH, work_h), interpolation=cv2.INTER_AREA)
+    gray = cv2.cvtColor(small, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    line, _cut = find_fold(gray)
+    fold = float(np.clip(np.polyval(line, work_h // 2), 1, FOLD_WIDTH - 1))
+    return int(fold) / FOLD_WIDTH
 
 
 def paper_mask(path: Path) -> Array:
@@ -135,28 +152,22 @@ def page_coverage(src: Array, dst: Array, x0: float, x1: float, height: int) -> 
     return cells / GRID**2
 
 
-def page_match(feat_a: Features, fold_a: float, paper_a: Array, feat_b: Features) -> PageMatch:
+def page_match(src: Array, dst: Array, size: tuple[int, int], fold_a: float, paper_a: Array) -> PageMatch:
     """Покрытие страниц кадра A инлаерами при сопоставлении с кадром B.
 
     Args:
-        feat_a: AKAZE-точки кадра A (``frame_flags.neighbors.frame_features``).
-        fold_a: Сгиб кадра A, доля ширины.
+        src: Совпавшие точки кадра A (n, 2), px копии ``frame_flags.neighbors.frame_features``.
+        dst: Соответствующие точки кадра B.
+        size: Ширина и высота копии кадра A.
+        fold_a: Сгиб кадра A, доля ширины (``frame_fold``).
         paper_a: Маска бумаги кадра A (``paper_mask``).
-        feat_b: AKAZE-точки кадра B.
 
     Returns:
         ``PageMatch``; при недостатке совпадений — нули.
     """
-    pts_a, desc_a, (width, height) = feat_a
-    pts_b, desc_b, _ = feat_b
-    if len(desc_a) < 2 or len(desc_b) < 2:
+    width, height = size
+    if len(src) < MIN_PAGE_MATCHES:
         return PageMatch()
-    knn = cv2.BFMatcher(cv2.NORM_HAMMING).knnMatch(desc_a, desc_b, k=2)
-    good = [m[0] for m in knn if len(m) == 2 and m[0].distance < RATIO * m[1].distance]
-    if len(good) < MIN_PAGE_MATCHES:
-        return PageMatch()
-    src = pts_a[[m.queryIdx for m in good]]
-    dst = pts_b[[m.trainIdx for m in good]]
     fold = fold_a * width
     paper = on_paper(paper_a, src, width, height)
     return PageMatch(

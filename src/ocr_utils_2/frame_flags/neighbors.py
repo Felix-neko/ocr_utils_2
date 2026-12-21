@@ -7,11 +7,15 @@
 Поэтому кроме общей доли инлаеров считается доля инлаеров отдельно в левой и правой половине
 первого кадра: заметно меньшая доля у одной половины — подсказка, что эту страницу в одном из
 кадров поднимали. Это только подсказка для отсмотра глазами, а не решение.
+
+Один ли разворот на паре, решает покрытие страниц инлаерами своей гомографии (``frame_flags.page_match``):
+доля общих точек теряла пары тугого переплёта и давала ложные на соседних разворотах со сходной вёрсткой
+(``research/pair_matching``).
 """
 
 from concurrent.futures import ProcessPoolExecutor
 import csv
-from dataclasses import astuple, dataclass, fields
+from dataclasses import astuple, dataclass, fields, replace
 import multiprocessing as mp
 from pathlib import Path
 
@@ -19,6 +23,7 @@ import cv2
 import numpy as np
 
 from ocr_utils_2._review import Array, init_worker
+from ocr_utils_2.frame_flags.page_match import PageMatch, frame_fold, page_match, paper_mask, same_spread
 
 # Ширина копии кадра для поиска точек: текст ещё различим, а AKAZE на ней — доли секунды.
 WORK_WIDTH = 1400
@@ -46,6 +51,22 @@ class PairScore:
     share_left: float  # инлаеры / совпадения в левой половине кадра A
     share_right: float  # инлаеры / совпадения в правой половине кадра A
     shift_px: float  # сдвиг центра кадра гомографией, px копии шириной WORK_WIDTH
+    # Покрытие сетки левой и правой страницы кадра A инлаерами своей гомографии: всего и только на бумаге.
+    # Нули, если сгиб и маска бумаги кадра A не переданы (``page_match.PageMatch``).
+    cov_l: float = 0.0
+    cov_r: float = 0.0
+    covp_l: float = 0.0
+    covp_r: float = 0.0
+
+    @property
+    def page_match(self) -> PageMatch:
+        """Покрытие страниц пары."""
+        return PageMatch(self.cov_l, self.cov_r, self.covp_l, self.covp_r)
+
+    @property
+    def same_spread(self) -> bool:
+        """Один ли разворот на паре по покрытию страниц (``page_match.same_spread``)."""
+        return same_spread(self.page_match)
 
 
 Features = tuple[Array, Array, tuple[int, int]]
@@ -75,7 +96,14 @@ def frame_features(path: Path) -> Features:
     return np.asarray([keypoints[i].pt for i in order], dtype=np.float32), descriptors[order], size
 
 
-def pair_score(name_a: str, feat_a: Features, name_b: str, feat_b: Features) -> PairScore:
+def pair_score(
+    name_a: str,
+    feat_a: Features,
+    name_b: str,
+    feat_b: Features,
+    fold_a: float | None = None,
+    paper_a: Array | None = None,
+) -> PairScore:
     """Сходство двух кадров по их AKAZE-точкам.
 
     Args:
@@ -83,6 +111,9 @@ def pair_score(name_a: str, feat_a: Features, name_b: str, feat_b: Features) -> 
         feat_a: Результат ``frame_features`` первого кадра.
         name_b: Имя второго кадра.
         feat_b: Результат ``frame_features`` второго кадра.
+        fold_a: Сгиб первого кадра, доля ширины (``page_match.frame_fold``).
+        paper_a: Маска бумаги первого кадра (``page_match.paper_mask``). Покрытие страниц считается, только если
+            переданы и сгиб, и маска.
 
     Returns:
         ``PairScore``; при недостатке совпадений или без гомографии — нули.
@@ -95,14 +126,21 @@ def pair_score(name_a: str, feat_a: Features, name_b: str, feat_b: Features) -> 
     # Однозначные совпадения: лучшее заметно ближе второго.
     knn = cv2.BFMatcher(cv2.NORM_HAMMING).knnMatch(desc_a, desc_b, k=2)
     good = [m[0] for m in knn if len(m) == 2 and m[0].distance < RATIO * m[1].distance]
+    src = pts_a[[m.queryIdx for m in good]].reshape(-1, 2)
+    dst = pts_b[[m.trainIdx for m in good]].reshape(-1, 2)
+    pages = PageMatch()
+    if fold_a is not None and paper_a is not None:
+        pages = page_match(src, dst, (width, height), fold_a, paper_a)
+    # Без общей гомографии (мало совпадений) покрытие страниц всё равно пишется: решение о паре — по нему.
+    base = PairScore(
+        name_a, name_b, len(good), 0, 0.0, 0.0, 0.0, 0.0, pages.cov_l, pages.cov_r, pages.covp_l, pages.covp_r
+    )
     if len(good) < MIN_MATCHES:
-        return PairScore(name_a, name_b, len(good), 0, 0.0, 0.0, 0.0, 0.0)
-    src = pts_a[[m.queryIdx for m in good]]
-    dst = pts_b[[m.trainIdx for m in good]]
+        return base
     homography: Array | None
     homography, mask = cv2.findHomography(src, dst, cv2.RANSAC, RANSAC_PX)
     if homography is None or not homography.size:
-        return PairScore(name_a, name_b, len(good), 0, 0.0, 0.0, 0.0, 0.0)
+        return base
     inl = mask.ravel().astype(bool)
     # Доли инлаеров по половинам кадра A: страница, которую в одном из кадров поднимали,
     # не ложится на общую гомографию и даёт меньшую долю.
@@ -114,12 +152,18 @@ def pair_score(name_a: str, feat_a: Features, name_b: str, feat_b: Features) -> 
     moved = cv2.perspectiveTransform(centre, homography)[0, 0]
     shift = float(np.hypot(*(moved - centre[0, 0])))
     share = float(inl.sum()) / min(len(desc_a), len(desc_b))
-    return PairScore(name_a, name_b, len(good), int(inl.sum()), share, share_left, share_right, shift)
+    inliers = int(inl.sum())
+    return replace(base, inliers=inliers, share=share, share_left=share_left, share_right=share_right, shift_px=shift)
 
 
-def _pair_task(args: tuple[str, Features, str, Features]) -> PairScore:
+def _pair_task(args: tuple[str, Features, str, Features, float | None, Array | None]) -> PairScore:
     """Обёртка ``pair_score`` для пула: аргументы одним кортежем."""
     return pair_score(*args)
+
+
+def _frame_task(path: Path) -> tuple[Features, float, Array]:
+    """Точки, сгиб и маска бумаги кадра."""
+    return frame_features(path), frame_fold(path), paper_mask(path)
 
 
 def neighbor_scores(paths: list[Path], jobs: int, gaps: tuple[int, ...] = DEFAULT_GAPS) -> list[PairScore]:
@@ -131,13 +175,13 @@ def neighbor_scores(paths: list[Path], jobs: int, gaps: tuple[int, ...] = DEFAUL
         gaps: Расстояния по порядку, на которых сравнивать кадры.
 
     Returns:
-        Оценки пар в порядке (первый кадр, расстояние).
+        Оценки пар в порядке (первый кадр, расстояние), с покрытием страниц.
     """
     ctx = mp.get_context("forkserver")
     with ProcessPoolExecutor(jobs, mp_context=ctx, initializer=init_worker) as pool:
-        feats = list(pool.map(frame_features, paths, chunksize=2))
+        frames = list(pool.map(_frame_task, paths, chunksize=2))
         tasks = [
-            (paths[i].name, feats[i], paths[i + g].name, feats[i + g])
+            (paths[i].name, frames[i][0], paths[i + g].name, frames[i + g][0], frames[i][1], frames[i][2])
             for i in range(len(paths))
             for g in gaps
             if i + g < len(paths)
@@ -146,7 +190,7 @@ def neighbor_scores(paths: list[Path], jobs: int, gaps: tuple[int, ...] = DEFAUL
 
 
 def write_scores(scores: list[PairScore], out_csv: Path) -> None:
-    """Пишет оценки пар в CSV (доли — 3 знака).
+    """Пишет оценки пар в CSV (доли — 3 знака) и столбец ``same_spread`` (1 — один разворот).
 
     Args:
         scores: Оценки пар.
@@ -155,6 +199,7 @@ def write_scores(scores: list[PairScore], out_csv: Path) -> None:
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     with out_csv.open("w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
-        writer.writerow([f.name for f in fields(PairScore)])
+        writer.writerow([*(f.name for f in fields(PairScore)), "same_spread"])
         for s in scores:
-            writer.writerow([round(v, 3) if isinstance(v, float) else v for v in astuple(s)])
+            values = [round(v, 3) if isinstance(v, float) else v for v in astuple(s)]
+            writer.writerow([*values, int(s.same_spread)])

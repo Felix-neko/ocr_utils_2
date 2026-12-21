@@ -8,7 +8,7 @@
 - Стык выпусков: граничные кадры соседних папок сравниваются AKAZE. Один и тот же разворот «задняя обложка
   выпуска N | передняя N+1» часто снят в обе папки.
 - Пары внутри выпуска: соседние кадры (через 1 и 2) одного разворота — карточка, поднятая страница или повтор.
-  Пару выдаёт покрытие страниц инлаерами своей гомографии (``spread_marks.page_match``): оно находит и пары
+  Пару выдаёт покрытие страниц инлаерами своей гомографии (``frame_flags.page_match``): оно находит и пары
   тугого переплёта, где доля общих точек мала.
 - «Не резать»: длинные линейки, которые с обеих сторон сгиба стоят на одной высоте, и повёрнутый текст на
   обеих половинах.
@@ -27,10 +27,10 @@ import numpy as np
 
 from ocr_utils_2._review import Array, init_worker
 from ocr_utils_2.frame_flags.neighbors import Features, PairScore, frame_features, pair_score
+from ocr_utils_2.frame_flags.page_match import PageMatch, match_strength, paper_mask, same_spread
 from ocr_utils_2.spread_defects.frames import FRAME_SUFFIXES, Frame, iter_issue, read_rgb
 from ocr_utils_2.spread_defects.gutter import WORK_WIDTH, build_masks, find_fold
 from ocr_utils_2.spread_marks.marks import file_sha256
-from ocr_utils_2.spread_marks.page_match import PageMatch, match_strength, page_match, paper_mask, same_spread
 
 # Сколько кадров с каждого края выпуска смотреть как граничные.
 BOUNDARY_K = 3
@@ -345,14 +345,8 @@ def _features_task(args: tuple[Path, bool]) -> tuple[Features, Array | None]:
     return frame_features(path), paper_mask(path) if with_paper else None
 
 
-def _pair_task(
-    args: tuple[str, Features, str, Features, float | None, Array | None],
-) -> tuple[PairScore, PageMatch]:
-    key_a, feat_a, key_b, feat_b, fold_a, paper_a = args
-    score = pair_score(key_a, feat_a, key_b, feat_b)
-    if fold_a is None or paper_a is None:
-        return score, PageMatch()
-    return score, page_match(feat_a, fold_a, paper_a, feat_b)
+def _pair_task(args: tuple[str, Features, str, Features, float | None, Array | None]) -> PairScore:
+    return pair_score(*args)
 
 
 @dataclass(frozen=True)
@@ -364,8 +358,8 @@ class PairRow:
         key_a, key_b: Ключи кадров (``a`` раньше по порядку).
         path_a, path_b: Пути кадров (кадр соседнего выпуска может не попасть в ``frames.csv``).
         share, share_left, share_right, shift_px: Оценки ``frame_flags.neighbors``.
-        cov_l, cov_r, covp_l, covp_r: Покрытие страниц кадра A (``page_match.PageMatch``); только у ``within``,
-            у ``across`` нули.
+        cov_l, cov_r, covp_l, covp_r: Покрытие страниц кадра A (``frame_flags.page_match.PageMatch``); только
+            у ``within``, у ``across`` нули.
     """
 
     kind: str
@@ -467,12 +461,12 @@ def detect(
             s.share_left,
             s.share_right,
             s.shift_px,
-            pm.cov_l,
-            pm.cov_r,
-            pm.covp_l,
-            pm.covp_r,
+            s.cov_l,
+            s.cov_r,
+            s.covp_l,
+            s.covp_r,
         )
-        for (kind, fa, fb), (s, pm) in zip(pair_jobs, scores, strict=True)
+        for (kind, fa, fb), s in zip(pair_jobs, scores, strict=True)
     ]
     return measures, pairs
 

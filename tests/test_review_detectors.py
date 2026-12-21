@@ -51,6 +51,7 @@ def test_akaze_detects_retake_across_a_blank_frame(tmp_path: Path, page: Image.I
     assert len(rows) == 3
     assert [(r["frame_a"], r["frame_b"]) for r in rows if float(r["share"]) >= 0.06] == [(first.name, last.name)]
     assert max(float(r["share"]) for r in rows) > 0.95
+    assert [(r["frame_a"], r["frame_b"]) for r in rows if r["same_spread"] == "1"] == [(first.name, last.name)]
 
     sheet = tmp_path / "pair.jpg"
     args = ["pair-sheet", str(first), str(last), "--width", "300", "--out", str(sheet)]
