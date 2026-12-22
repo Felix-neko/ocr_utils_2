@@ -18,11 +18,14 @@
 from __future__ import annotations
 
 from enum import StrEnum
-import hashlib
 from pathlib import Path
 from typing import Any, Final, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from ocr_utils_2._sidecar import file_sha256
+
+__all__ = ["file_sha256"]
 
 
 class Layout(StrEnum):
@@ -470,16 +473,3 @@ def schema_document() -> dict[str, Any]:
             "whole": sorted(r.value for r in WHOLE_REASONS),
         },
     }
-
-
-def file_sha256(path: Path) -> str:
-    """SHA-256 байтов файла в шестнадцатеричном виде.
-
-    Args:
-        path: Файл кадра.
-
-    Returns:
-        64 шестнадцатеричных символа.
-    """
-    with path.open("rb") as fh:
-        return hashlib.file_digest(fh, "sha256").hexdigest()

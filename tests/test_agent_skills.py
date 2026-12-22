@@ -20,7 +20,7 @@ SUBAGENT_DIRS = {
 }
 SUBAGENT_FILES = sorted(path for folder, pattern in SUBAGENT_DIRS.values() for path in folder.glob(pattern))
 # Субагенты, которые обязаны быть во всех средах (остальные пока только у Claude Code)
-CROSS_PLATFORM_SUBAGENTS = ("spread-marker",)
+CROSS_PLATFORM_SUBAGENTS = ("spread-marker", "bx-triage", "bx-marker")
 
 # Поля и ограничения открытого стандарта (https://agentskills.io/specification)
 STANDARD_FIELDS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}

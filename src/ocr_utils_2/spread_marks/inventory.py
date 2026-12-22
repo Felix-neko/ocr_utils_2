@@ -10,6 +10,7 @@ import csv
 from dataclasses import dataclass
 from pathlib import Path
 
+from ocr_utils_2._sidecar import is_companion
 from ocr_utils_2.spread_marks.apply import REMOVED_DIR
 from ocr_utils_2.spread_marks.xmp import FRAME_SUFFIXES, MarkState, read_mark, sidecar_candidates
 
@@ -50,7 +51,7 @@ def _walk(root: Path) -> tuple[list[Path], list[Path]]:
         suffix = path.suffix.lower()
         if suffix in FRAME_SUFFIXES:
             frames.append(path)
-        elif suffix == ".xmp":
+        elif suffix == ".xmp" and not is_companion(path):  # спутники (запретные зоны) — не наши сайдкары
             sidecars.append(path)
     return frames, sidecars
 

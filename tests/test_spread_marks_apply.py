@@ -194,3 +194,33 @@ def test_inventory_reports_stale_and_orphan(issue: Path, tmp_path: Path) -> None
     (issue / "IMG_0099.xmp").write_text("<x/>", encoding="utf-8")
     states = {r.path.name: r.state for r in inventory(issue)}
     assert states == {"IMG_0002.jpg": "stale", "IMG_0099.xmp": ORPHAN}
+
+
+def test_exclusions_sidecar_moves_with_removed_frame_and_back(issue: Path, tmp_path: Path) -> None:
+    frame = issue / "IMG_0001.jpg"
+    companion = issue / "IMG_0001.baseline_exclusions.xmp"
+    companion.write_text("<x/>", encoding="utf-8")
+    log = tmp_path / "log.jsonl"
+    decisions = load_decisions(_decisions(tmp_path, [_row(frame, "remove", reason="binding_cover")]))
+
+    apply_decisions(decisions, log, sync_root=_stopped)
+    moved = issue / ".removed" / "IMG_0001.baseline_exclusions.xmp"
+    assert moved.read_text(encoding="utf-8") == "<x/>"
+    assert not companion.exists()
+
+    undo(log, sync_root=_stopped)
+    assert companion.read_text(encoding="utf-8") == "<x/>"
+    assert not (issue / ".removed").exists()
+
+
+def test_removed_target_skips_name_taken_by_exclusions_sidecar(issue: Path) -> None:
+    removed = issue / ".removed"
+    removed.mkdir()
+    (removed / "IMG_0001.baseline_exclusions.xmp").write_text("<x/>", encoding="utf-8")
+    assert removed_target(issue / "IMG_0001.jpg").name == "IMG_0001__2.jpg"
+
+
+def test_exclusions_sidecar_is_not_orphan(issue: Path) -> None:
+    (issue / "IMG_0002.baseline_exclusions.xmp").write_text("<x/>", encoding="utf-8")
+    rows = inventory(issue.parent.parent, only_marked=True)
+    assert [r for r in rows if r.state == ORPHAN] == []

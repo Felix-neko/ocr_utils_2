@@ -12,11 +12,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 import io
-import os
 from pathlib import Path
 import re
 from xml.etree import ElementTree as ET
 
+from ocr_utils_2._sidecar import (
+    FRAME_SUFFIXES,
+    atomic_write,
+    basename_is_ambiguous,
+    glob_escape,
+    wrap_xpacket,
+)
 from ocr_utils_2.spread_marks.marks import (
     HIERARCHY_ROOT,
     KEYWORD_PREFIX,
@@ -28,6 +34,9 @@ from ocr_utils_2.spread_marks.marks import (
     xmp_property_names,
 )
 
+# Общие помощники живут в ``_sidecar``; здесь они реэкспортируются для прежних импортов.
+__all__ = ["FRAME_SUFFIXES", "basename_is_ambiguous", "glob_escape"]
+
 NS_X = "adobe:ns:meta/"
 NS_RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 NS_DC = "http://purl.org/dc/elements/1.1/"
@@ -36,13 +45,8 @@ NS_LR = "http://ns.adobe.com/lightroom/1.0/"
 NS_SPREAD = "urn:ocr-utils-2:spread:1/"
 
 _KNOWN_PREFIXES = {"x": NS_X, "rdf": NS_RDF, "dc": NS_DC, "lr": NS_LR, "ocrspread": NS_SPREAD}
-_XPACKET_BEGIN = '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
-_XPACKET_END = '\n<?xpacket end="w"?>\n'
 # Автоматические префиксы ElementTree (ns0, ns1): их не регистрируем, чтобы не плодить мусорных имён.
 _AUTO_PREFIX = re.compile(r"ns\d+")
-
-# Расширения кадров: при одноимённых кадрах разных форматов имя «IMG_0001.xmp» неоднозначно.
-FRAME_SUFFIXES = frozenset({".jpg", ".jpeg", ".tif", ".tiff", ".png"})
 
 # Поля отметки (локальные имена в ocrspread) — из модели SpreadSidecar.
 _FIELDS = tuple(xmp_property_names())
@@ -109,28 +113,6 @@ def sidecar_candidates(image: Path) -> list[Path]:
         ``[IMG_0001.jpg.xmp, IMG_0001.xmp]`` — сначала однозначное имя.
     """
     return [image.with_name(image.name + ".xmp"), image.with_suffix(".xmp")]
-
-
-def basename_is_ambiguous(image: Path) -> bool:
-    """Есть ли рядом кадр с тем же именем без расширения (``IMG_0001.jpg`` и ``IMG_0001.tif``).
-
-    Args:
-        image: Путь кадра.
-
-    Returns:
-        ``True``, если имя ``IMG_0001.xmp`` подошло бы двум кадрам.
-    """
-    siblings = [
-        p
-        for p in image.parent.glob(f"{glob_escape(image.stem)}.*")
-        if p != image and p.suffix.lower() in FRAME_SUFFIXES
-    ]
-    return bool(siblings)
-
-
-def glob_escape(text: str) -> str:
-    """Экранирует метасимволы glob в имени файла."""
-    return re.sub(r"([\[\]*?])", r"[\1]", text)
 
 
 def sidecar_path(image: Path, style: SidecarStyle = SidecarStyle.BASENAME) -> Path:
@@ -337,17 +319,7 @@ def _serialize(root: ET.Element) -> bytes:
     """XMP-пакет в UTF-8 с обёрткой xpacket."""
     ET.indent(root, space=" ")
     body = ET.tostring(root, encoding="unicode")
-    return (_XPACKET_BEGIN + body + _XPACKET_END).encode("utf-8")
-
-
-def _atomic_write(path: Path, data: bytes) -> None:
-    """Пишет файл через временный рядом и переименование: обрыв не оставит полусайдкар."""
-    tmp = path.with_name(f".{path.name}.tmp")
-    with tmp.open("wb") as fh:
-        fh.write(data)
-        fh.flush()
-        os.fsync(fh.fileno())
-    os.replace(tmp, path)
+    return wrap_xpacket(body)
 
 
 def render_mark(image_name: str, sha256: str, size: int, mark: SpreadMark, existing: bytes | None = None) -> bytes:
@@ -407,7 +379,7 @@ def write_mark(
     path = sidecar_path(image, style)
     existing = path.read_bytes() if path.is_file() else None
     digest = sha256 or file_sha256(image)
-    _atomic_write(path, render_mark(image.name, digest, image.stat().st_size, mark, existing))
+    atomic_write(path, render_mark(image.name, digest, image.stat().st_size, mark, existing))
     return path
 
 
@@ -429,5 +401,5 @@ def clear_mark(image: Path) -> Path | None:
     if _is_empty(rdf):
         reading.sidecar.unlink()
     else:
-        _atomic_write(reading.sidecar, _serialize(root))
+        atomic_write(reading.sidecar, _serialize(root))
     return reading.sidecar

@@ -22,6 +22,7 @@ import subprocess
 
 from pydantic import ValidationError
 
+from ocr_utils_2._sidecar import COMPANION_SUFFIXES, companion_candidates, companion_target, own_companions
 from ocr_utils_2.spread_marks.marks import Action, DecisionRow, SpreadMark, file_sha256
 from ocr_utils_2.spread_marks.xmp import (
     MarkState,
@@ -179,7 +180,7 @@ def sync_daemon_root() -> Path | None:
     return Path(found.group(1)) if found else Path("/")
 
 
-def _check_sync(paths: Iterable[Path], sync_root: Callable[[], Path | None]) -> None:
+def check_sync(paths: Iterable[Path], sync_root: Callable[[], Path | None]) -> None:
     """Отказ, если демон работает и хоть один путь лежит под его корнем синхронизации."""
     root = sync_root()
     if root is None:
@@ -196,7 +197,8 @@ def _check_sync(paths: Iterable[Path], sync_root: Callable[[], Path | None]) -> 
 def removed_target(image: Path) -> Path:
     """Свободный путь в ``.removed`` папки выпуска: ``IMG_0263.jpg``, затем ``IMG_0263__2.jpg``, ``__3``…
 
-    Свободным путь считается, если нет ни файла, ни его сайдкаров обоих видов.
+    Свободным путь считается, если нет ни файла, ни его сайдкаров обоих видов, ни сайдкаров-спутников
+    (``*.baseline_exclusions.xmp``).
 
     Args:
         image: Кадр в папке выпуска.
@@ -209,12 +211,13 @@ def removed_target(image: Path) -> Path:
     while True:
         stem = image.stem if n == 1 else image.stem + POSTFIX.format(n=n)
         target = folder / f"{stem}{image.suffix}"
-        if not target.exists() and not any(p.exists() for p in sidecar_candidates(target)):
+        companions = [p for suffix in COMPANION_SUFFIXES for p in companion_candidates(target, suffix)]
+        if not target.exists() and not any(p.exists() for p in [*sidecar_candidates(target), *companions]):
             return target
         n += 1
 
 
-def _journal(log: Path, entry: dict[str, object]) -> None:
+def journal(log: Path, entry: dict[str, object]) -> None:
     """Дописывает строку журнала и сбрасывает её на диск: обрыв не потеряет уже сделанное."""
     with log.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -252,13 +255,17 @@ def _apply_one(decision: Decision, style: SidecarStyle, log: Path) -> Outcome:
         assert decision.mark is not None
         target = removed_target(image)
         target.parent.mkdir(exist_ok=True)
+        companions = [(c, companion_target(c, image, target)) for c in own_companions(image)]
         image.rename(target)
+        # Спутники (запретные зоны) едут вместе с кадром: иначе в папке выпуска останется сирота.
+        for src, dst in companions:
+            src.rename(dst)
         moved_sidecar = None
         if sidecar is not None:
             moved_sidecar = sidecar_path(target, style)
             sidecar.rename(moved_sidecar)
         written = write_mark(target, decision.mark, style, actual)
-        _journal(
+        journal(
             log,
             {
                 "action": "remove",
@@ -267,6 +274,7 @@ def _apply_one(decision: Decision, style: SidecarStyle, log: Path) -> Outcome:
                 "sidecar_src": str(sidecar) if sidecar else None,
                 "sidecar_dst": str(written),
                 "sidecar_before": before,
+                "companions": [[str(src), str(dst)] for src, dst in companions],
                 "sha256": actual,
             },
         )
@@ -274,13 +282,13 @@ def _apply_one(decision: Decision, style: SidecarStyle, log: Path) -> Outcome:
     elif decision.action == Action.MARK:
         assert decision.mark is not None
         written = write_mark(image, decision.mark, style, actual)
-        _journal(log, {"action": "mark", "src": str(image), "sidecar_dst": str(written), "sidecar_before": before})
+        journal(log, {"action": "mark", "src": str(image), "sidecar_dst": str(written), "sidecar_before": before})
         outcome.dst = str(written)
     else:
         cleared = clear_mark(image)
         if cleared is None:
             return Outcome(str(image), decision.action.value, "skipped", "своей отметки нет")
-        _journal(log, {"action": "clear", "src": str(image), "sidecar_dst": str(cleared), "sidecar_before": before})
+        journal(log, {"action": "clear", "src": str(image), "sidecar_dst": str(cleared), "sidecar_before": before})
         outcome.dst = str(cleared)
     return outcome
 
@@ -314,7 +322,7 @@ def apply_decisions(
             dst = str(removed_target(d.path)) if d.action == Action.REMOVE and d.path.is_file() else ""
             report.outcomes.append(Outcome(str(d.path), d.action.value, "planned", dst=dst))
         return report
-    _check_sync([d.path for d in items], sync_root)
+    check_sync([d.path for d in items], sync_root)
     log.parent.mkdir(parents=True, exist_ok=True)
     for decision in items:
         try:
@@ -346,7 +354,7 @@ def undo(log: Path, sync_root: Callable[[], Path | None] = sync_daemon_root) -> 
         ApplyError: Демон синхронизации работает и файлы журнала лежат под его корнем.
     """
     entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    _check_sync([Path(e["src"]) for e in entries], sync_root)
+    check_sync([Path(e["src"]) for e in entries], sync_root)
     report = Report()
     for entry in reversed(entries):
         src = Path(entry["src"])
@@ -363,6 +371,8 @@ def undo(log: Path, sync_root: Callable[[], Path | None] = sync_daemon_root) -> 
                     _restore_sidecar(Path(entry["sidecar_src"]), entry["sidecar_before"])
                 else:
                     sidecar_dst.unlink(missing_ok=True)
+                for companion_src, companion_dst in entry.get("companions", []):
+                    Path(companion_dst).rename(companion_src)
                 _remove_empty_removed(dst.parent)
             else:
                 _restore_sidecar(Path(entry["sidecar_dst"]), entry["sidecar_before"])
