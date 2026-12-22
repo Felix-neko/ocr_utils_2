@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
+import re
 from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -32,6 +33,20 @@ MIN_AREA: Final = 1e-6
 
 KEYWORD_PREFIX: Final = "baseline:"
 HIERARCHY_ROOT: Final = "baseline"
+
+
+# Идентификаторы и ссылки на сессии ИИ-агентов: в разметку они попадать не должны.
+_SESSION_ID: Final = re.compile(
+    r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\bsession[_-]?(?:id\b|[0-9a-z]{8,})|claude\.ai/",
+    re.IGNORECASE,
+)
+
+
+def reject_session_id(value: str) -> str:
+    """Возвращает текст как есть; ``ValueError``, если в нём идентификатор сессии или ссылка на неё."""
+    if _SESSION_ID.search(value):
+        raise ValueError("идентификаторы и ссылки на сессии в разметку писать нельзя")
+    return value
 
 
 class RegionKind(StrEnum):
@@ -124,6 +139,8 @@ class Region(BaseModel):
     points: list[tuple[float, float]] = Field(min_length=3)
     comment: str = Field(min_length=1)
 
+    _no_session = field_validator("comment")(reject_session_id)
+
     @field_validator("points")
     @classmethod
     def _check_points(cls, value: list[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -188,7 +205,11 @@ def parse_points(text: str, scale: float = 1.0) -> list[tuple[float, float]]:
 
 
 class ExclusionSidecar(BaseModel):
-    """Поля сайдкара ``*.baseline_exclusions.xmp``; ``serialization_alias`` — имена свойств XMP (``ocrbx``)."""
+    """Поля сайдкара ``*.baseline_exclusions.xmp``; ``serialization_alias`` — имена свойств XMP (``ocrbx``).
+
+    ``decided_at`` — когда размечали (не когда записали файл), ``markup_comment`` — какие модели применялись.
+    Идентификаторы сессий не пишутся: поля с ними не проходят проверку.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
 
@@ -202,7 +223,10 @@ class ExclusionSidecar(BaseModel):
     image_height: int = Field(gt=0, serialization_alias="ImageHeight", validation_alias="ImageHeight")
     decider: str = Field("", serialization_alias="Decider", validation_alias="Decider")
     decided_at: str = Field("", serialization_alias="DecidedAt", validation_alias="DecidedAt")
+    markup_comment: str = Field("", serialization_alias="MarkupComment", validation_alias="MarkupComment")
     regions: list[Region] = Field(min_length=1, serialization_alias="Regions", validation_alias="Regions")
+
+    _no_session = field_validator("decider", "markup_comment")(reject_session_id)
 
     def scalar_properties(self) -> dict[str, str]:
         """Скалярные свойства XMP (всё, кроме ``Regions``) строками."""
@@ -258,6 +282,8 @@ class RegionRow(BaseModel):
     points: str = ""
     comment: str = ""
     decider: str = ""
+
+    _no_session = field_validator("comment", "decider")(reject_session_id)
 
     @field_validator("kind")
     @classmethod

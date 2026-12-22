@@ -9,12 +9,14 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 import csv
 from dataclasses import asdict, dataclass, fields
+from io import BytesIO
 from pathlib import Path
 import re
 
 from PIL import Image
 
-from ocr_utils_2._sidecar import FRAME_SUFFIXES, file_sha256
+from ocr_utils_2._sidecar import EXCLUSION_FRAME_SUFFIXES, file_sha256
+from ocr_utils_2.baseline_exclusions.raf import embedded_jpeg, is_raf
 
 # EXIF Orientation, при которых ширина и высота меняются местами.
 _TRANSPOSED = {5, 6, 7, 8}
@@ -72,14 +74,14 @@ def list_frames(roots: Iterable[Path]) -> list[Path]:
     for root in roots:
         root = root.resolve()
         if root.is_file():
-            if root.suffix.lower() in FRAME_SUFFIXES:
+            if root.suffix.lower() in EXCLUSION_FRAME_SUFFIXES:
                 found.add(root)
             continue
         for path in root.rglob("*"):
             rel = path.relative_to(root).parts
             if any(part.startswith(".") for part in rel) or not path.is_file():
                 continue
-            if path.suffix.lower() in FRAME_SUFFIXES:
+            if path.suffix.lower() in EXCLUSION_FRAME_SUFFIXES:
                 found.add(path)
     return sorted(found)
 
@@ -87,13 +89,16 @@ def list_frames(roots: Iterable[Path]) -> list[Path]:
 def display_size(path: Path) -> tuple[int, int]:
     """Ширина и высота кадра в отображаемой ориентации (с учётом EXIF Orientation), без декодирования.
 
+    У RAF — размер встроенного JPEG.
+
     Args:
         path: Путь кадра.
 
     Returns:
         ``(ширина, высота)``, px.
     """
-    with Image.open(path) as img:
+    source = BytesIO(embedded_jpeg(path)) if is_raf(path) else path
+    with Image.open(source) as img:
         width, height = img.size
         orientation = img.getexif().get(_EXIF_ORIENTATION, 1)
     return (height, width) if orientation in _TRANSPOSED else (width, height)

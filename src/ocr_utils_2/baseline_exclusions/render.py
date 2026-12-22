@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from ocr_utils_2._review import Array
+from ocr_utils_2.baseline_exclusions.raf import embedded_jpeg, is_raf
 from ocr_utils_2.frame_flags.sheets import FONT_PATH
 
 # Длинная сторона картинки для агента, px: больше модели всё равно уменьшают.
@@ -68,7 +69,7 @@ def draw_texts(canvas: Array, items: list[tuple[tuple[int, int], str, tuple[int,
 
 
 def load_display(path: Path, reduce: int = 1) -> Array:
-    """Кадр в отображаемой ориентации (EXIF Orientation применяет декодер OpenCV).
+    """Кадр в отображаемой ориентации (EXIF Orientation применяет декодер OpenCV); у RAF — встроенный JPEG.
 
     Args:
         path: Путь кадра.
@@ -81,7 +82,11 @@ def load_display(path: Path, reduce: int = 1) -> Array:
         OSError: Кадр не читается.
     """
     flags = {1: cv2.IMREAD_COLOR, 2: cv2.IMREAD_REDUCED_COLOR_2, 4: cv2.IMREAD_REDUCED_COLOR_4}
-    image = cv2.imread(str(path), flags.get(reduce, cv2.IMREAD_REDUCED_COLOR_8))
+    flag = flags.get(reduce, cv2.IMREAD_REDUCED_COLOR_8)
+    if is_raf(path):
+        image = cv2.imdecode(np.frombuffer(embedded_jpeg(path), np.uint8), flag)
+    else:
+        image = cv2.imread(str(path), flag)
     if image is None:
         raise OSError(f"кадр не читается: {path}")
     return image

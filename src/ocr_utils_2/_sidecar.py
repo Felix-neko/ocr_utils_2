@@ -17,6 +17,8 @@ import re
 
 # Расширения кадров, рядом с которыми бывают сайдкары.
 FRAME_SUFFIXES = frozenset({".jpg", ".jpeg", ".tif", ".tiff", ".png"})
+# Запретные зоны размечают и на RAF (газеты сняты только в нём), spread_marks — нет.
+EXCLUSION_FRAME_SUFFIXES = FRAME_SUFFIXES | {".raf"}
 # Хвост имени сайдкара запретных зон: ``IMG_0001.baseline_exclusions.xmp``.
 EXCLUSIONS_SUFFIX = ".baseline_exclusions.xmp"
 # Хвосты сайдкаров-спутников, которые едут вместе с кадром и не считаются сайдкарами spread_marks.

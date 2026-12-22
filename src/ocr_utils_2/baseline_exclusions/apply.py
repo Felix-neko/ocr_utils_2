@@ -10,19 +10,44 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from datetime import datetime
+from dataclasses import dataclass
 import json
 from pathlib import Path
+import subprocess
 
 from ocr_utils_2._sidecar import file_sha256
 from ocr_utils_2.baseline_exclusions.frames import display_size
 from ocr_utils_2.baseline_exclusions.model import SCHEMA_VERSION, ExclusionSidecar
 from ocr_utils_2.baseline_exclusions.tables import FrameRegions
 from ocr_utils_2.baseline_exclusions.xmp import find_sidecar, sidecar_path, write_exclusions
-from ocr_utils_2.spread_marks.apply import Outcome, Report, check_sync, journal, sync_daemon_root
+from ocr_utils_2.spread_marks.apply import ApplyError, Outcome, Report, check_sync, journal, sync_daemon_root
 
 
-def _record(frame: FrameRegions, sha256: str, decider: str, decided_at: str) -> ExclusionSidecar:
+@dataclass(frozen=True)
+class Provenance:
+    """Происхождение разметки, общее для партии; пустые поля берутся из таблиц.
+
+    Attributes:
+        decider: Кто размечал; пусто — столбец ``decider``.
+        decided_at: Когда размечали (ISO 8601); пусто — время таблицы.
+        comment: Какие модели применялись; пусто — составляется из ``decider``.
+    """
+
+    decider: str = ""
+    decided_at: str = ""
+    comment: str = ""
+
+
+def _check_stopped(paths: list[Path], sync_root: Callable[[], Path | None]) -> None:
+    """``check_sync``, но молчание демона — понятный отказ: не знаем, остановлен ли он, — не пишем."""
+    try:
+        check_sync(paths, sync_root)
+    except subprocess.TimeoutExpired as exc:
+        raise ApplyError("yandex-disk status не ответил вовремя, запись не начата: остановите демон") from exc
+
+
+def _record(frame: FrameRegions, sha256: str, origin: Provenance) -> ExclusionSidecar:
+    decider = origin.decider or ", ".join(frame.deciders)
     width, height = display_size(frame.path)
     return ExclusionSidecar(
         schema_version=SCHEMA_VERSION,
@@ -31,13 +56,14 @@ def _record(frame: FrameRegions, sha256: str, decider: str, decided_at: str) -> 
         source_size=frame.path.stat().st_size,
         image_width=width,
         image_height=height,
-        decider=decider or ", ".join(frame.deciders),
-        decided_at=decided_at,
+        decider=decider,
+        decided_at=origin.decided_at or frame.decided_at,
+        markup_comment=origin.comment or (f"Модели разметки: {decider}" if decider else ""),
         regions=frame.regions,
     )
 
 
-def _apply_one(frame: FrameRegions, log: Path, decider: str, decided_at: str) -> Outcome:
+def _apply_one(frame: FrameRegions, log: Path, origin: Provenance) -> Outcome:
     image = frame.path
     action = "write" if frame.regions else "clear"
     if not image.is_file():
@@ -48,7 +74,7 @@ def _apply_one(frame: FrameRegions, log: Path, decider: str, decided_at: str) ->
     existing = find_sidecar(image)
     before = existing.read_text(encoding="utf-8") if existing else None
     if frame.regions:
-        written = write_exclusions(image, _record(frame, actual, decider, decided_at))
+        written = write_exclusions(image, _record(frame, actual, origin))
         journal(log, {"action": "write", "src": str(image), "sidecar": str(written), "before": before})
         return Outcome(str(image), action, "done", f"зон: {len(frame.regions)}", str(written))
     if existing is None:
@@ -61,7 +87,7 @@ def _apply_one(frame: FrameRegions, log: Path, decider: str, decided_at: str) ->
 def apply_regions(
     frames: Iterable[FrameRegions],
     log: Path,
-    decider: str = "",
+    origin: Provenance = Provenance(),
     dry_run: bool = False,
     sync_root: Callable[[], Path | None] = sync_daemon_root,
 ) -> Report:
@@ -70,7 +96,7 @@ def apply_regions(
     Args:
         frames: Разметка по кадрам (``tables.load_regions``).
         log: Журнал JSONL для ``undo`` (дописывается).
-        decider: Кто размечал; пусто — из столбца ``decider`` таблиц.
+        origin: Кто, когда и чем размечал; пустые поля — из таблиц.
         dry_run: Только показать, что будет сделано.
         sync_root: Корень синхронизации работающего демона или ``None`` (подменяется в тестах).
 
@@ -89,12 +115,11 @@ def apply_regions(
             detail = f"зон: {len(frame.regions)}" if frame.regions else "ничего не найдено"
             report.outcomes.append(Outcome(str(frame.path), action, "planned", detail, str(target)))
         return report
-    check_sync([f.path for f in items], sync_root)
+    _check_stopped([f.path for f in items], sync_root)
     log.parent.mkdir(parents=True, exist_ok=True)
-    decided_at = datetime.now().astimezone().isoformat(timespec="seconds")
     for frame in items:
         try:
-            report.outcomes.append(_apply_one(frame, log, decider, decided_at))
+            report.outcomes.append(_apply_one(frame, log, origin))
         except OSError as exc:
             report.outcomes.append(Outcome(str(frame.path), "write", "failed", str(exc)))
     return report
@@ -114,7 +139,7 @@ def undo(log: Path, sync_root: Callable[[], Path | None] = sync_daemon_root) -> 
         ApplyError: Демон синхронизации работает и кадры лежат под его корнем.
     """
     entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    check_sync([Path(e["src"]) for e in entries], sync_root)
+    _check_stopped([Path(e["src"]) for e in entries], sync_root)
     report = Report()
     for entry in reversed(entries):
         sidecar = Path(entry["sidecar"])

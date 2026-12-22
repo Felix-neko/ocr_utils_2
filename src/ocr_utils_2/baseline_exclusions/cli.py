@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+from datetime import datetime
 import json
 from pathlib import Path
 
@@ -211,12 +212,23 @@ def schema_cmd(out_json: Path | None) -> None:
 @main.command("apply")
 @click.option("--regions", "regions_csv", required=True, multiple=True, type=_EXISTING_FILE, help="regions.csv.")
 @click.option("--log", required=True, type=_OUT_FILE, help="Журнал для undo.")
-@click.option("--decider", default="", help="Кто размечал, если в таблице пусто.")
+@click.option("--decider", default="", help="Кто размечал (по умолчанию — столбец decider).")
+@click.option("--decided-at", type=click.DateTime(["%Y-%m-%d"]), help="Дата разметки (по умолчанию — дата таблицы).")
+@click.option("--comment", default="", help="Какие модели применялись (по умолчанию — из столбца decider).")
 @click.option("--dry-run", is_flag=True, help="Только показать план.")
 @_LOGOS
-def apply_cmd(regions_csv: tuple[Path, ...], log: Path, decider: str, dry_run: bool, logos: bool) -> None:
+def apply_cmd(
+    regions_csv: tuple[Path, ...],
+    log: Path,
+    decider: str,
+    decided_at: datetime | None,
+    comment: str,
+    dry_run: bool,
+    logos: bool,
+) -> None:
     """Запись сайдкаров *.baseline_exclusions.xmp (проверяет, что yandex-disk остановлен, и хеш кадра)."""
-    from ocr_utils_2.baseline_exclusions.apply import apply_regions
+    from ocr_utils_2.baseline_exclusions.apply import Provenance, apply_regions
+    from ocr_utils_2.baseline_exclusions.model import reject_session_id
     from ocr_utils_2.baseline_exclusions.tables import forbid_logos, load_regions
     from ocr_utils_2.spread_marks.apply import ApplyError, write_report
 
@@ -224,8 +236,11 @@ def apply_cmd(regions_csv: tuple[Path, ...], log: Path, decider: str, dry_run: b
         frames = load_regions(regions_csv)
         if not logos:
             forbid_logos(frames.values())
-        report = apply_regions(frames.values(), log, decider, dry_run)
-    except (ApplyError, RegionsError) as exc:
+        # Проверка до записи: иначе ошибка всплыла бы посреди партии.
+        when = f"{decided_at:%Y-%m-%d}" if decided_at else ""
+        origin = Provenance(reject_session_id(decider), when, reject_session_id(comment))
+        report = apply_regions(frames.values(), log, origin, dry_run)
+    except (ApplyError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc
     report_path = log.with_suffix(".plan.csv" if dry_run else ".report.csv")
     write_report(report, report_path)

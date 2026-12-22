@@ -45,6 +45,10 @@ OUT=/mnt/hotstore/scan_processing/baseline_exclusions/<партия>_<дата> 
 "${BX[@]}" sheets --root "<папка>" [--root "<ещё папка>"] --out "$OUT" --jobs 8
 ```
 
+**Газеты.** Полоса подробнее журнального разворота, поэтому `--per-sheet 2`; в разметку — по 2–3 полосы на субагента.
+Кадры RAF читаются через встроенный JPEG, проявлять их не надо. Перед разметкой проверь ориентацию: неповёрнутые кадры
+сначала поворачиваются навыком `raf-orientation`, иначе хеш и координаты разойдутся.
+
 `sheets` пишет `OUT/frames.csv` (выпуск, номер, путь, SHA-256, размер) и листы `OUT/sheets/<выпуск>__NN.jpg` по 6
 кадров. Скрытые папки (`.removed` и т. п.) пропускаются.
 
@@ -83,6 +87,15 @@ R=(); for f in "$OUT"/parts/*.regions.csv; do R+=(--regions "$f"); done   # кл
 
 ## 4. Запись в папки кадров
 
+**В каждый XMP пишутся дата разметки и комментарий о моделях:**
+- `DecidedAt` — когда размечали, а не когда записали. По умолчанию — время таблицы `regions.csv`; если таблицу потом
+  копировали или правили механически, задай `--decided-at ГГГГ-ММ-ДД`;
+- `MarkupComment` — какие модели применялись. По умолчанию составляется из столбца `decider`. Лучше назвать роли:
+  `--comment "триаж и полигоны: claude-sonnet-5-6; правки: claude-opus-5-6"`. Только модели, которые правда работали.
+
+**Session ID и ссылки на сессию не писать ни в коем случае** — ни в XMP, ни в комментарии зон, ни в `decider`. `check` и
+`apply` отвергают UUID, `session_…` и ссылки `claude.ai/…`, но следи и сам.
+
 1. Демон: остановить и проверить остановку **по шагам 4.1–4.2 навыка `raf-orientation`**. Запомнить, был ли демон
    запущен.
 2. `"${BX[@]}" apply "${R[@]}" --log "$OUT/apply_log.jsonl" --dry-run` — план
@@ -120,7 +133,8 @@ exclusion_polygons(path, (width, height))  # полигоны в пикселя�
 ```
 
 Сайдкар: пространство имён `ocrbx` = `urn:ocr-utils-2:baseline-exclusions:1/`. Поля `SchemaVersion`, `SourceFile`,
-`SourceSHA256`, `SourceSize`, `ImageWidth`, `ImageHeight`, `Decider`, `DecidedAt` и `Regions` (`rdf:Bag` структур
+`SourceSHA256`, `SourceSize`, `ImageWidth`, `ImageHeight`, `Decider`, `DecidedAt`,
+`MarkupComment` и `Regions` (`rdf:Bag` структур
 `Kind`, `Points`, `Comment`; точки — доли кадра с 5 знаками). Виды: `slanted_text`, `curved_text`, `slanted_line`,
 `curved_line`, `fill_edge`, `logo`, `other`. Ключевые слова: `baseline:exclusion`, `baseline:kind:<вид через дефис>`.
 Если кадр заменили, хеш не совпадёт и разметка станет `stale`.

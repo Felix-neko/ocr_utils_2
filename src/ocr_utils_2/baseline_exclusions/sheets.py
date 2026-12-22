@@ -1,5 +1,7 @@
 """Контактные листы для триажа: по 6 кадров выпуска на лист (3×2), крупный номер и имя над каждым.
 
+Газетные полосы вертикальные и подробные: для них ``per_sheet`` 1–2, ячейка подгоняется под пропорции кадров.
+
 Лист ≤ 1560 px по длинной стороне: столько модели и смотрят, больше — только лишние токены. Номер кадра на листе —
 поле ``n`` в ``frames.csv``; по нему агент называет кадр.
 """
@@ -18,6 +20,7 @@ from ocr_utils_2.baseline_exclusions.frames import FrameRecord
 from ocr_utils_2.baseline_exclusions.render import BG, MAX_SIDE, TEXT, draw_texts, load_display, save_jpeg, strip
 
 GRID_COLUMNS = 3
+LANDSCAPE_ASPECT = 0.78
 GAP = 8
 LABEL_H = 36
 BORDER = 3
@@ -35,10 +38,29 @@ class SheetJob:
     out: Path
 
 
+def _reduce(record: FrameRecord, height: int) -> int:
+    """Во сколько раз уменьшать при декодировании, чтобы миниатюра не вышла мельче ячейки."""
+    for factor in (8, 4, 2):
+        if record.height / factor >= height:
+            return factor
+    return 1
+
+
+def _cell(job: SheetJob, per_sheet: int) -> tuple[int, int, int]:
+    """Столбцов на листе, ширина и высота ячейки с подписью."""
+    columns = min(per_sheet, GRID_COLUMNS)
+    tile_w = (MAX_SIDE - GAP * (columns + 1)) // columns
+    # Развороты — по пропорции 4:3 с запасом; вертикальные полосы — по самому высокому кадру листа.
+    aspect = max([LANDSCAPE_ASPECT, *(r.height / r.width for r in job.frames if r.height > r.width)])
+    rows = -(-per_sheet // columns)
+    room = (MAX_SIDE - GAP * (rows + 1)) // rows - LABEL_H
+    return columns, tile_w, min(round(tile_w * aspect), room) + LABEL_H
+
+
 def _tile(record: FrameRecord, width: int, height: int) -> Array:
     """Миниатюра кадра с подписью ``№ n IMG_0001.jpg`` над ней, вписанная в ``width × height``."""
     try:
-        image = load_display(Path(record.path), 8)
+        image = load_display(Path(record.path), _reduce(record, height))
     except OSError:
         image = np.full((height, width, 3), 200, np.uint8)
     inner_w, inner_h = width - 2 * BORDER, height - LABEL_H - 2 * BORDER
@@ -63,13 +85,11 @@ def render_sheet(job: SheetJob, per_sheet: int) -> Path:
     Returns:
         Путь записанного листа.
     """
-    rows = -(-per_sheet // GRID_COLUMNS)
-    tile_w = (MAX_SIDE - GAP * (GRID_COLUMNS + 1)) // GRID_COLUMNS
-    # Высота ячейки — по пропорции разворота 4:3 плюс подпись.
-    tile_h = round(tile_w * 0.78) + LABEL_H
+    columns, tile_w, tile_h = _cell(job, per_sheet)
+    rows = -(-per_sheet // columns)
     body = np.full((rows * tile_h + (rows + 1) * GAP, MAX_SIDE, 3), BG, np.uint8)
     for i, record in enumerate(job.frames):
-        r, c = divmod(i, GRID_COLUMNS)
+        r, c = divmod(i, columns)
         y = GAP + r * (tile_h + GAP)
         x = GAP + c * (tile_w + GAP)
         body[y : y + tile_h, x : x + tile_w] = _tile(record, tile_w, tile_h)

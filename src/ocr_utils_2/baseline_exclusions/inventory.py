@@ -11,7 +11,7 @@ import csv
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from ocr_utils_2._sidecar import EXCLUSIONS_SUFFIX, FRAME_SUFFIXES, glob_escape
+from ocr_utils_2._sidecar import EXCLUSION_FRAME_SUFFIXES, EXCLUSIONS_SUFFIX, FRAME_SUFFIXES, glob_escape
 from ocr_utils_2.baseline_exclusions.xmp import read_exclusions
 
 ORPHAN = "orphan"
@@ -34,11 +34,14 @@ def frame_for(sidecar: Path) -> Path | None:
     """Кадр сайдкара: ``IMG_0001.jpg`` для ``IMG_0001.jpg…`` и ``IMG_0001.*`` для ``IMG_0001…``."""
     base = sidecar.name[: -len(EXCLUSIONS_SUFFIX)]
     direct = sidecar.with_name(base)
-    if direct.suffix.lower() in FRAME_SUFFIXES and direct.is_file():
+    if direct.suffix.lower() in EXCLUSION_FRAME_SUFFIXES and direct.is_file():
         return direct
-    for candidate in sorted(sidecar.parent.glob(f"{glob_escape(base)}.*")):
-        if candidate.suffix.lower() in FRAME_SUFFIXES and candidate.stem == base:
-            return candidate
+    candidates = sorted(p for p in sidecar.parent.glob(f"{glob_escape(base)}.*") if p.stem == base)
+    # Рядом с одноимённым JPEG зоны RAF лежат под полным именем, поэтому короткое имя — у JPEG.
+    for suffixes in (FRAME_SUFFIXES, EXCLUSION_FRAME_SUFFIXES):
+        for candidate in candidates:
+            if candidate.suffix.lower() in suffixes:
+                return candidate
     return None
 
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 import csv
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -35,12 +36,14 @@ class FrameRegions:
         sha256: Хеш кадра, который видел агент.
         regions: Полигоны (пусто — кадр проверен, ничего нет).
         deciders: Кто размечал.
+        decided_at: Когда размечали: время изменения самой поздней таблицы с этим кадром, ISO 8601.
     """
 
     path: Path
     sha256: str
     regions: list[Region] = field(default_factory=list)
     deciders: list[str] = field(default_factory=list)
+    decided_at: str = ""
 
 
 def _validation_message(exc: ValidationError) -> str:
@@ -72,7 +75,9 @@ def load_regions(csv_paths: Iterable[Path]) -> dict[Path, FrameRegions]:
     frames: dict[Path, FrameRegions] = {}
     nothing: set[Path] = set()
     errors: list[str] = []
-    for csv_path in csv_paths:
+    # По возрастанию времени: у кадра из нескольких таблиц останется время последней.
+    for csv_path in sorted(csv_paths, key=lambda p: p.stat().st_mtime):
+        written = datetime.fromtimestamp(csv_path.stat().st_mtime).astimezone().isoformat(timespec="seconds")
         for line, raw in _rows(csv_path, REGION_FIELDS):
             where = f"{csv_path.name}:{line}"
             try:
@@ -85,6 +90,7 @@ def load_regions(csv_paths: Iterable[Path]) -> dict[Path, FrameRegions]:
             if entry.sha256 != row.sha256:
                 errors.append(f"{where}: sha256 кадра {path.name} расходится между строками")
                 continue
+            entry.decided_at = written
             if row.decider and row.decider not in entry.deciders:
                 entry.deciders.append(row.decider)
             if row.kind == NONE_KIND:

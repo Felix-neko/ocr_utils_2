@@ -1,13 +1,16 @@
 """Тесты сайдкара запретных зон, таблиц агентов, записи с журналом и отката, описи."""
 
 import csv
+from datetime import datetime
+import os
 from pathlib import Path
+import subprocess
 
 import pytest
 
 from ocr_utils_2._sidecar import file_sha256
 from ocr_utils_2.baseline_exclusions import ExclusionState, exclusion_polygons, read_exclusions
-from ocr_utils_2.baseline_exclusions.apply import apply_regions, undo
+from ocr_utils_2.baseline_exclusions.apply import Provenance, apply_regions, undo
 from ocr_utils_2.baseline_exclusions.inventory import ORPHAN, inventory
 from ocr_utils_2.baseline_exclusions.model import REGION_FIELDS, ExclusionSidecar, Region, RegionKind, RegionsError
 from ocr_utils_2.baseline_exclusions.tables import load_regions
@@ -204,3 +207,45 @@ def test_inventory_states_including_removed_and_orphan(frame: Path) -> None:
     assert rows["IMG_0001.baseline_exclusions.xmp"].state == "ok"
     assert rows["IMG_9999.baseline_exclusions.xmp"].state == ORPHAN
     assert "IMG_0002.baseline_exclusions.xmp" not in rows
+
+
+def test_apply_records_markup_date_and_models(frame: Path, tmp_path: Path) -> None:
+    first = _regions_csv(tmp_path, [{**_row(frame), "decider": "claude-sonnet-5-6"}], "a.regions.csv")
+    second = _regions_csv(tmp_path, [{**_row(frame, "curved_line"), "decider": "claude-opus-5-6"}], "b.regions.csv")
+    marked = datetime(2026, 12, 20, 12).timestamp()
+    os.utime(first, (marked, marked))
+    os.utime(second, (marked - 86400, marked - 86400))
+    apply_regions(load_regions([first, second]).values(), tmp_path / "log.jsonl", sync_root=_stopped)
+    record = read_exclusions(frame).record
+    assert record is not None
+    assert record.decided_at.startswith("2026-12-20T12:00")
+    assert record.markup_comment == "Модели разметки: claude-opus-5-6, claude-sonnet-5-6"
+
+    origin = Provenance(decided_at="2026-12-19", comment="триаж: claude-sonnet-5-6")
+    apply_regions(load_regions([first]).values(), tmp_path / "log.jsonl", origin, sync_root=_stopped)
+    record = read_exclusions(frame).record
+    assert record is not None
+    assert (record.decided_at, record.markup_comment) == ("2026-12-19", "триаж: claude-sonnet-5-6")
+
+
+@pytest.mark.parametrize(
+    "leak",
+    ["00000000-1111-2222-3333-444444444444", "session_01AbCdEfGh23", "https://claude.ai/code/x", "Session-ID: 5"],
+)
+def test_session_ids_are_rejected(frame: Path, tmp_path: Path, leak: str) -> None:
+    for row in ({**_row(frame), "decider": f"claude {leak}"}, _row(frame, comment=f"полоса {leak}")):
+        with pytest.raises(RegionsError, match="сесси"):
+            load_regions([_regions_csv(tmp_path, [row])])
+    data = _record(frame).model_dump() | {"markup_comment": leak}
+    with pytest.raises(ValueError, match="сесси"):
+        ExclusionSidecar.model_validate(data)
+
+
+def test_silent_sync_daemon_blocks_writing(frame: Path, tmp_path: Path) -> None:
+    def silent() -> Path | None:
+        raise subprocess.TimeoutExpired("yandex-disk", 60)
+
+    rows = load_regions([_regions_csv(tmp_path, [_row(frame)])])
+    with pytest.raises(ApplyError, match="не ответил"):
+        apply_regions(rows.values(), tmp_path / "log.jsonl", sync_root=silent)
+    assert not sidecar_path(frame).exists()
