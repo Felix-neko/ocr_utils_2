@@ -38,7 +38,7 @@ class Provenance:
     comment: str = ""
 
 
-def _check_stopped(paths: list[Path], sync_root: Callable[[], Path | None]) -> None:
+def check_stopped(paths: list[Path], sync_root: Callable[[], Path | None]) -> None:
     """``check_sync``, но молчание демона — понятный отказ: не знаем, остановлен ли он, — не пишем."""
     try:
         check_sync(paths, sync_root)
@@ -115,7 +115,7 @@ def apply_regions(
             detail = f"зон: {len(frame.regions)}" if frame.regions else "ничего не найдено"
             report.outcomes.append(Outcome(str(frame.path), action, "planned", detail, str(target)))
         return report
-    _check_stopped([f.path for f in items], sync_root)
+    check_stopped([f.path for f in items], sync_root)
     log.parent.mkdir(parents=True, exist_ok=True)
     for frame in items:
         try:
@@ -139,7 +139,7 @@ def undo(log: Path, sync_root: Callable[[], Path | None] = sync_daemon_root) -> 
         ApplyError: Демон синхронизации работает и кадры лежат под его корнем.
     """
     entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    _check_stopped([Path(e["src"]) for e in entries], sync_root)
+    check_stopped([Path(e["src"]) for e in entries], sync_root)
     report = Report()
     for entry in reversed(entries):
         sidecar = Path(entry["sidecar"])

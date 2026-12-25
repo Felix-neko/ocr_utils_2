@@ -1,11 +1,12 @@
 """Общее для XMP-сайдкаров кадров: имена, хеш кадра, атомарная запись, xpacket.
 
-Сайдкаров у кадра бывает два вида:
+Сайдкаров у кадра бывает три вида:
 - ``IMG_0001.xmp`` — отметки ``spread_marks`` (его читает XnView);
-- ``IMG_0001.baseline_exclusions.xmp`` — запретные зоны для опорных линий (``baseline_exclusions``).
+- ``IMG_0001.baseline_exclusions.xmp`` — запретные зоны для опорных линий (``baseline_exclusions``);
+- ``IMG_0001.library_marks.xmp`` — зоны закраса библиотечных помет (``library_marks``).
 
-Второй файл — «спутник»: при переносе кадра в ``.removed`` он едет вместе с кадром, а ``spread_marks status`` не
-считает его осиротевшим сайдкаром. Модуль без opencv и сторонних зависимостей.
+Второй и третий — «спутники»: при переносе кадра в ``.removed`` они едут вместе с кадром, а ``spread_marks status`` не
+считает их осиротевшими сайдкарами. Модуль без opencv и сторонних зависимостей.
 """
 
 from __future__ import annotations
@@ -21,8 +22,10 @@ FRAME_SUFFIXES = frozenset({".jpg", ".jpeg", ".tif", ".tiff", ".png"})
 EXCLUSION_FRAME_SUFFIXES = FRAME_SUFFIXES | {".raf"}
 # Хвост имени сайдкара запретных зон: ``IMG_0001.baseline_exclusions.xmp``.
 EXCLUSIONS_SUFFIX = ".baseline_exclusions.xmp"
+# Хвост имени сайдкара библиотечных помет: ``IMG_0001.library_marks.xmp``.
+LIBRARY_MARKS_SUFFIX = ".library_marks.xmp"
 # Хвосты сайдкаров-спутников, которые едут вместе с кадром и не считаются сайдкарами spread_marks.
-COMPANION_SUFFIXES = (EXCLUSIONS_SUFFIX,)
+COMPANION_SUFFIXES = (EXCLUSIONS_SUFFIX, LIBRARY_MARKS_SUFFIX)
 
 XPACKET_BEGIN = '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
 XPACKET_END = '\n<?xpacket end="w"?>\n'
