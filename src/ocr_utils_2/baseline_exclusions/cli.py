@@ -1,4 +1,6 @@
-"""Командная строка запретных зон: sheets, grid, ring, overlay, compare, check, schema, apply, undo, status."""
+"""Командная строка запретных зон: sheets, grid, ring, overlay, compare, check, schema, apply, undo, status,
+quota.
+"""
 
 from __future__ import annotations
 
@@ -286,3 +288,38 @@ def status_cmd(roots: tuple[Path, ...], out_csv: Path | None, no_hash: bool) -> 
     if out_csv is not None:
         write_inventory(rows, out_csv)
     click.echo(f"{summary(rows)}" + (f" → {out_csv}" if out_csv else ""))
+
+
+@main.command("quota")
+@click.option(
+    "--engine",
+    "engines",
+    multiple=True,
+    type=click.Choice(["claude", "codex", "agy", "all"]),
+    default=("claude",),
+    help="Движок; можно несколько.",
+)
+@click.option("--window", default="", help="Только окно 5h или weekly; без него — все.")
+@click.option("--group", default="", help="Только группы моделей, чьё название содержит эту строку, например Gemini.")
+@click.option("--reserve", type=click.FloatRange(0, 100), help="Код 3, если осталось не больше стольких процентов.")
+def quota_cmd(engines: tuple[str, ...], window: str, group: str, reserve: float | None) -> None:
+    """Остаток лимита ИИ-движка. Код 0 — можно продолжать, 3 — остаток исчерпан до --reserve, 1 — не прочитан."""
+    from ocr_utils_2.baseline_exclusions.quota import READERS, QuotaError, QuotaWindow, exhausted, read_quota
+
+    names = list(READERS) if "all" in engines else list(dict.fromkeys(engines))
+    windows: list[QuotaWindow] = []
+    failed = False
+    for name in names:
+        try:
+            windows += read_quota(name, window, group)
+        except QuotaError as exc:
+            failed = True
+            click.echo(f"ошибка: {exc}", err=True)
+    for w in windows:
+        click.echo(f"{w.engine} {w.window} [{w.group}]: осталось {w.left:g} %, до {w.resets or 'неизвестно'}")
+    low = exhausted(windows, reserve) if reserve is not None else []
+    if low:
+        click.echo(f"СТОП: осталось не больше {reserve:g} %: " + ", ".join(f"{w.engine} {w.window}" for w in low))
+        raise SystemExit(3)
+    if failed:
+        raise SystemExit(1)
