@@ -27,6 +27,7 @@ from ocr_utils_2.spread_marks.marks import (
     HIERARCHY_ROOT,
     KEYWORD_PREFIX,
     SCHEMA_VERSION,
+    Ignore,
     Page,
     SpreadMark,
     SpreadSidecar,
@@ -261,6 +262,37 @@ def pages_to_process(image: Path, strict: bool = True) -> list[Page]:
     if strict and reading.state == MarkState.INVALID:
         raise SidecarError(f"{reading.sidecar}: {reading.error}")
     return ["left", "right"]
+
+
+def _verified_mark(image: Path) -> SpreadMark | None:
+    reading = read_mark(image)
+    if reading.state == MarkState.STALE:
+        raise StaleMarkError(f"{image}: устаревшая отметка")
+    if reading.state == MarkState.INVALID:
+        raise SidecarError(f"{image}: {reading.error}")
+    return reading.mark
+
+
+def frames_to_join(image: Path) -> tuple[Path, Path] | None:
+    """Возвращает источники левой и правой страниц общего разворота в порядке чтения.
+
+    Вызывается для любого кадра пары. Обычная пара с поднятым листом без JoinPair
+    обрабатывается постранично и даёт ``None``. Номера файлов могут идти с пропусками.
+
+    Raises:
+        StaleMarkError: Изменился один из снимков.
+        SidecarError: Отметка повреждена, нет взаимной ссылки или выбраны одинаковые стороны.
+    """
+    mark = _verified_mark(image)
+    if mark is None or not mark.join_pair:
+        return None
+
+    other = image.with_name(mark.pair)
+    if not other.is_file():
+        raise SidecarError(f"{image}: нет парного кадра {other.name}")
+    if not mark.joins_with(image.name, _verified_mark(other)):
+        raise SidecarError(f"{image} и {other}: несогласованные отметки JoinPair")
+    return (image, other) if mark.ignore == Ignore.RIGHT else (other, image)
 
 
 def _empty_document() -> ET.Element:

@@ -111,7 +111,9 @@ def _blank_to_none(value: Any) -> Any:
     return value
 
 
-def check_mark(layout: Layout, ignore: Ignore, reason: Reason | None, removed: bool) -> None:
+def check_mark(
+    layout: Layout, ignore: Ignore, reason: Reason | None, removed: bool, *, join_pair: bool = False, pair: str = ""
+) -> None:
     """Проверяет, что поля отметки не противоречат друг другу.
 
     Args:
@@ -119,10 +121,17 @@ def check_mark(layout: Layout, ignore: Ignore, reason: Reason | None, removed: b
         ignore: Какую страницу не брать.
         reason: Код причины.
         removed: Кадр переносится в ``.removed``.
+        join_pair: Соединить две выбранные страницы перед распознаванием.
+        pair: Имя второго кадра в папке выпуска.
 
     Raises:
         MarkError: Поля противоречат друг другу или причина не подходит к действию.
     """
+    if join_pair:
+        if removed or ignore == Ignore.NONE or reason not in (Reason.LIFTED_PAGE, Reason.COVERED_BY_CARD):
+            raise MarkError("join_pair требует выбора одной страницы в паре снимков одного разворота")
+        if not pair.strip() or pair in (".", "..") or "/" in pair or "\\" in pair:
+            raise MarkError("join_pair требует имени парного кадра без пути в поле pair")
     if layout == Layout.WHOLE and ignore != Ignore.NONE:
         raise MarkError("Неразрезаемый разворот не может игнорировать одну страницу")
     if removed:
@@ -159,6 +168,7 @@ class SpreadMark(BaseModel):
         ignore: Какую страницу не брать (только при ``layout == split``).
         reason: Код причины (``Reason``).
         pair: Имя парного кадра того же разворота, если решение принято по паре.
+        join_pair: Соединить выбранные стороны обоих кадров в один разворот перед OCR.
         note: Пояснение для человека.
         decider: Кто решил: модель агента или ``user``.
         decided_at: Время решения, ISO 8601.
@@ -188,6 +198,12 @@ class SpreadMark(BaseModel):
         description="Имя парного кадра того же разворота",
         validation_alias=AliasChoices("pair", "PairFrame"),
         serialization_alias="PairFrame",
+    )
+    join_pair: bool = Field(
+        False,
+        description="Соединить выбранные стороны этого кадра и PairFrame в один разворот перед OCR",
+        validation_alias=AliasChoices("join_pair", "JoinPair"),
+        serialization_alias="JoinPair",
     )
     note: str = Field(
         "",
@@ -235,7 +251,7 @@ class SpreadMark(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self) -> SpreadMark:
-        check_mark(self.layout, self.ignore, self.reason, self.removed)
+        check_mark(self.layout, self.ignore, self.reason, self.removed, join_pair=self.join_pair, pair=self.pair)
         return self
 
     def pages(self) -> list[Page]:
@@ -251,6 +267,16 @@ class SpreadMark(BaseModel):
             return [WHOLE_PAGE]
         both = [LEFT_PAGE, RIGHT_PAGE]
         return [page for page in both if page != self.ignore.value]
+
+    def joins_with(self, source_name: str, partner: SpreadMark | None) -> bool:
+        """Проверяет ответную отметку кадра, указанного в ``pair``."""
+        return (
+            self.join_pair
+            and partner is not None
+            and partner.join_pair
+            and partner.pair == source_name
+            and partner.ignore != self.ignore
+        )
 
     def tags(self) -> MarkKeywords:
         """Ключевые слова отметки для просмотрщиков.
@@ -271,6 +297,9 @@ class SpreadMark(BaseModel):
         if reason:
             flat.append(f"{KEYWORD_PREFIX}reason:{reason.replace('_', '-')}")
             tree.append(f"{HIERARCHY_ROOT}|reason|{reason}")
+        if self.join_pair:
+            flat.append(f"{KEYWORD_PREFIX}join-pair")
+            tree.append(f"{HIERARCHY_ROOT}|join-pair")
         return MarkKeywords(subject=flat, hierarchical=tree)
 
     def keywords(self) -> tuple[list[str], list[str]]:
@@ -328,6 +357,8 @@ class SpreadSidecar(SpreadMark):
         values = self.model_dump(mode="json", by_alias=True)
         props: dict[str, str] = {}
         for name, value in values.items():
+            if name == "JoinPair" and not value:
+                continue
             if isinstance(value, bool):
                 props[name] = "True" if value else "False"
             elif value not in (None, ""):
@@ -362,6 +393,8 @@ def keyword_vocabulary() -> MarkKeywords:
     for reason in Reason:
         flat.append(f"{KEYWORD_PREFIX}reason:{reason.value.replace('_', '-')}")
         tree.append(f"{HIERARCHY_ROOT}|reason|{reason.value}")
+    flat.append(f"{KEYWORD_PREFIX}join-pair")
+    tree.append(f"{HIERARCHY_ROOT}|join-pair")
     return MarkKeywords(subject=flat, hierarchical=tree)
 
 
@@ -378,6 +411,7 @@ class DecisionRow(BaseModel):
         pair: Имя парного кадра того же разворота.
         note: Пояснение для человека.
         decider: Кто решил (модель агента или ``user``); пусто — берётся из ``apply --decider``.
+        join_pair: Соединить выбранные стороны пары перед OCR.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True)
@@ -391,6 +425,12 @@ class DecisionRow(BaseModel):
     pair: str = Field("", description="Имя парного кадра")
     note: str = Field("", description="Пояснение для человека")
     decider: str = Field("", description="Кто решил: модель агента или 'user'")
+    join_pair: bool = Field(False, description="Соединить стороны из двух кадров перед OCR (пусто — нет)")
+
+    @field_validator("join_pair", mode="before")
+    @classmethod
+    def _blank_join(cls, value: Any) -> Any:
+        return False if _blank_to_none(value) is None else value
 
     @field_validator("sha256", mode="before")
     @classmethod
@@ -419,10 +459,21 @@ class DecisionRow(BaseModel):
     @model_validator(mode="after")
     def _consistent(self) -> DecisionRow:
         if self.action == Action.CLEAR:
+            if self.join_pair:
+                raise MarkError("clear и join_pair несовместимы")
             if self.reason is not None or self.layout != Layout.SPLIT or self.ignore != Ignore.NONE:
                 raise MarkError("clear снимает отметку: layout, ignore и reason должны быть пустыми")
             return self
-        check_mark(self.layout, self.ignore, self.reason, self.action == Action.REMOVE)
+        check_mark(
+            self.layout,
+            self.ignore,
+            self.reason,
+            self.action == Action.REMOVE,
+            join_pair=self.join_pair,
+            pair=self.pair,
+        )
+        if self.join_pair and self.pair == self.path.name:
+            raise MarkError("join_pair требует второго кадра")
         return self
 
     def to_mark(self, decider: str = "", decided_at: str = "") -> SpreadMark | None:
@@ -440,6 +491,7 @@ class DecisionRow(BaseModel):
             ignore=self.ignore,
             reason=self.reason,
             pair=self.pair,
+            join_pair=self.join_pair,
             note=self.note,
             decider=self.decider or decider,
             decided_at=decided_at,

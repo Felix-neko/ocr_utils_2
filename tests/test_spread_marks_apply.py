@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from ocr_utils_2.spread_marks import read_mark
+from ocr_utils_2.spread_marks import SidecarError, StaleMarkError, frames_to_join, pages_to_process, read_mark
 from ocr_utils_2.spread_marks.apply import (
     ApplyError,
     apply_decisions,
@@ -47,6 +47,81 @@ def _decisions(tmp_path: Path, rows: list[dict[str, str]]) -> Path:
 
 def _row(frame: Path, action: str, **extra: str) -> dict[str, str]:
     return {"path": str(frame), "sha256": file_sha256(frame), "action": action, **extra}
+
+
+def _lifted_pair(left: Path, right: Path, join: str = "true") -> list[dict[str, str]]:
+    return [
+        _row(left, "mark", ignore="right", reason="lifted_page", pair=right.name, join_pair=join),
+        _row(right, "mark", ignore="left", reason="lifted_page", pair=left.name, join_pair=join),
+    ]
+
+
+def test_join_pair_preserves_selected_pages_and_undo_restores_both(issue: Path, tmp_path: Path) -> None:
+    left, right = issue / "IMG_0003.jpg", issue / "IMG_0001.jpg"
+    ordinary = load_decisions(_decisions(tmp_path, _lifted_pair(left, right, join="")))
+    apply_decisions(ordinary, tmp_path / "old.jsonl", sync_root=_stopped)
+    original = {p: p.read_bytes() for p in issue.glob("*.xmp")}
+    assert len(original) == 2
+    assert all(b"JoinPair" not in data for data in original.values())
+    assert frames_to_join(left) is None
+
+    log = tmp_path / "join.jsonl"
+    joined = load_decisions(_decisions(tmp_path, _lifted_pair(left, right)))
+    assert apply_decisions(joined, log, sync_root=_stopped).count("done") == 2
+    for frame in (left, right):
+        xmp = frame.with_suffix(".xmp").read_text()
+        assert 'ocrspread:JoinPair="True"' in xmp
+        assert "spread:join-pair" in xmp
+        assert "spread|join-pair" in xmp
+        assert frames_to_join(frame) == (left, right)
+    assert pages_to_process(left) == ["left"]
+    assert pages_to_process(right) == ["right"]
+    assert undo(log, sync_root=_stopped).count("done") == 2
+    assert {p: p.read_bytes() for p in issue.glob("*.xmp")} == original
+
+
+@pytest.mark.parametrize("change", ["absent", "same_side", "different_frame", "unmarked"])
+def test_join_requires_reciprocal_decisions(issue: Path, tmp_path: Path, change: str) -> None:
+    rows = _lifted_pair(issue / "IMG_0001.jpg", issue / "IMG_0003.jpg")
+    if change == "absent":
+        rows.pop()
+    elif change == "same_side":
+        rows[1]["ignore"] = "right"
+    elif change == "different_frame":
+        rows[1]["pair"] = "IMG_0002.jpg"
+    else:
+        rows[1]["join_pair"] = ""
+    with pytest.raises(ApplyError, match="ответная строка"):
+        load_decisions(_decisions(tmp_path, rows))
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_apply_skips_entire_join_if_second_frame_changed(issue: Path, tmp_path: Path, missing: bool) -> None:
+    left, right = issue / "IMG_0001.jpg", issue / "IMG_0003.jpg"
+    joined = load_decisions(_decisions(tmp_path, _lifted_pair(left, right)))
+    if missing:
+        right.unlink()
+    else:
+        right.write_bytes(b"reshoot")
+    report = apply_decisions(joined, tmp_path / "join.jsonl", sync_root=_stopped)
+    assert report.count("skipped") == 2
+    assert not list(issue.glob("*.xmp"))
+
+
+def test_frames_to_join_checks_partner_and_hash(issue: Path, tmp_path: Path) -> None:
+    left, right = issue / "IMG_0001.jpg", issue / "IMG_0003.jpg"
+    joined = load_decisions(_decisions(tmp_path, _lifted_pair(left, right)))
+    apply_decisions(joined, tmp_path / "join.jsonl", sync_root=_stopped)
+    right.write_bytes(b"reshoot")
+    for frame in (left, right):
+        with pytest.raises(StaleMarkError):
+            frames_to_join(frame)
+    right.with_suffix(".xmp").unlink()
+    with pytest.raises(SidecarError, match="JoinPair"):
+        frames_to_join(left)
+    right.unlink()
+    with pytest.raises(SidecarError, match="нет парного кадра"):
+        frames_to_join(left)
 
 
 def test_remove_mark_and_undo(issue: Path, tmp_path: Path) -> None:

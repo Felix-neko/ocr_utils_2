@@ -28,6 +28,7 @@ fullname` и при соседе с тем же именем (`IMG_0001.tif`) �
 | `Ignore` | `none` / `left` / `right` (в отображаемой ориентации, с учётом EXIF Orientation) |
 | `Reason` | код причины (`marks.Reason`) |
 | `PairFrame`, `Note` | парный кадр; пояснение |
+| `JoinPair` | `True` на обоих снимках, если их выбранные страницы нужно соединить перед OCR. По умолчанию поле отсутствует |
 | `Decider`, `DecidedAt` | кто и когда решил |
 | `Removed`, `RemovedFrom` | кадр перенесён в `.removed`; откуда |
 
@@ -37,6 +38,7 @@ fullname` и при соседе с тем же именем (`IMG_0001.tif`) �
 |---|---|---|
 | игнор страницы | `spread:ignore-left`, `spread:ignore-right` | `spread|ignore|left`, `spread|ignore|right` |
 | не резать | `spread:no-split` | `spread|no-split` |
+| соединить страницы двух кадров | `spread:join-pair` | `spread|join-pair` |
 | в `.removed` | `spread:removed:<причина через дефис>` | `spread|removed|<причина>` |
 | причина | `spread:reason:<причина через дефис>` | `spread|reason|<причина>` |
 
@@ -54,11 +56,18 @@ fullname` и при соседе с тем же именем (`IMG_0001.tif`) �
 ## Чтение в коде
 
 ```python
-from ocr_utils_2.spread_marks import pages_to_process, read_mark
+from ocr_utils_2.spread_marks import frames_to_join, pages_to_process, read_mark
 
 pages_to_process(path)  # ["left", "right"] | ["left"] | ["right"] | ["whole"] | []
+frames_to_join(path)  # (источник левой страницы, источник правой страницы) или None
 read_mark(path).state  # ok | missing | stale | foreign | invalid
 ```
+
+Для `JoinPair=True` оба снимка лежат в одной папке, указывают друг на друга именами в `PairFrame`
+и имеют противоположные `Ignore` при `Layout=split`. На первом источнике игнорируется правая сторона,
+на втором — левая. Вызов `frames_to_join` для любого участника проверяет обе отметки и хеши и возвращает
+одинаковую упорядоченную пару. При обходе обрабатывай её один раз. Если задан только `PairFrame`,
+применяется обычный выбор страниц. Сама функция изображения не склеивает.
 
 `pages_to_process` при `stale`/`invalid` выбрасывает исключение (`strict=False` — вести себя как без отметки).
 Модули `marks` и `xmp` требуют только `pydantic` (runtime-зависимость пакета), без opencv.

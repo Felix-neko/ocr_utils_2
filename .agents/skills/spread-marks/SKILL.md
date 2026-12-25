@@ -95,7 +95,7 @@ OUT=/mnt/hotstore/scan_processing/spread_marks/<партия>_<дата>   # и�
 `$OUT/decisions.csv`, UTF-8, заголовок — столбцы `decision_columns` из схемы:
 
 ```
-path,sha256,action,layout,ignore,reason,pair,note,decider
+path,sha256,action,layout,ignore,reason,pair,note,decider,join_pair
 ```
 
 - `path` — абсолютный путь кадра, `sha256` — из `frames.csv` (отсмотр видел именно эти байты).
@@ -107,6 +107,9 @@ path,sha256,action,layout,ignore,reason,pair,note,decider
   `lifted_page`; для `whole` — `cross_spread_table`, `cross_spread_figure`.
 - `pair` — имя парного кадра (для пар и стыков), `note` — коротко для человека («№ 11, ноябрь»),
   `decider` — твоя модель (или `user`, если решил пользователь).
+- `join_pair=true` на **обоих** кадрах, если перед OCR нужно собрать один разворот из двух выбранных страниц.
+  Поставь взаимные `pair`, противоположные `ignore` и `layout=split`. В обычных парах оставь поле пустым.
+  Для «ЭКО» общий заголовок статьи на двух страницах тоже означает единый разворот.
 - Строка только для кадров с решением. Один кадр — одна строка. Лишние столбцы — ошибка.
 - Проверка без записи: `"${SM[@]}" check --decisions "$OUT/decisions.csv"` — схема `DecisionRow`, наличие кадров
   и их SHA-256. Ошибки исправь в таблице и проверь снова.

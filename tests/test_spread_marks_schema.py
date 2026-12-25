@@ -46,6 +46,7 @@ def test_decision_row_blank_cells_mean_defaults() -> None:
     assert mark is not None
     assert mark.pages() == ["right"]
     assert mark.decider == "model"
+    assert not mark.join_pair
 
 
 @pytest.mark.parametrize(
@@ -53,6 +54,8 @@ def test_decision_row_blank_cells_mean_defaults() -> None:
     [
         ({"action": "mark", "ignore": "left", "reason": "lifted_page", "extra": "1"}, "extra"),
         ({"action": "clear", "reason": "lifted_page"}, "clear"),
+        ({"action": "clear", "join_pair": "true"}, "join_pair"),
+        ({"action": "mark", "layout": "whole", "reason": "cross_spread_table", "join_pair": "true"}, "join_pair"),
         ({"action": "remove", "reason": ""}, "Причина"),
         ({"action": "mark", "layout": "whole", "reason": "lifted_page"}, "Причина"),
     ],
@@ -60,6 +63,13 @@ def test_decision_row_blank_cells_mean_defaults() -> None:
 def test_decision_row_rejects_bad_rows(row: dict[str, str], field: str) -> None:
     with pytest.raises(ValidationError, match=field):
         DecisionRow.model_validate({"path": "/x/IMG_0001.jpg", "sha256": HASH, **row})
+
+
+@pytest.mark.parametrize("pair", ["", " ", ".", "..", "IMG_0001.jpg", "../other.jpg", r"dir\other.jpg"])
+def test_join_requires_a_different_filename_in_same_issue(pair: str) -> None:
+    row = {"path": "/x/IMG_0001.jpg", "sha256": HASH, "action": "mark", "ignore": "left", "reason": "lifted_page"}
+    with pytest.raises(ValidationError, match="join_pair"):
+        DecisionRow.model_validate({**row, "join_pair": "true", "pair": pair})
 
 
 def test_remove_decision_marks_removed_from_issue_folder() -> None:

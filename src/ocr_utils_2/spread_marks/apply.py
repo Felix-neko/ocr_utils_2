@@ -148,11 +148,17 @@ def load_decisions(csv_path: Path, decider: str = "") -> list[Decision]:
                 decisions.append(parse_decision(row, decider, decided_at))
             except ApplyError as exc:
                 errors.append(f"строка {number}: {exc}")
+    by_path = {d.path: d.mark for d in decisions}
     seen: set[Path] = set()
     for decision in decisions:
         if decision.path in seen:
             errors.append(f"{decision.path}: кадр встречается дважды")
         seen.add(decision.path)
+        mark = decision.mark
+        if mark is not None and mark.join_pair:
+            partner = by_path.get(decision.path.with_name(mark.pair))
+            if not mark.joins_with(decision.path.name, partner):
+                errors.append(f"{decision.path}: для join_pair нужна ответная строка для другой стороны ({mark.pair})")
     if errors:
         raise ApplyError("Ошибки в решениях:\n" + "\n".join(errors))
     return decisions
@@ -240,7 +246,7 @@ def _own_sidecar(image: Path) -> Path | None:
     return sidecar
 
 
-def _apply_one(decision: Decision, style: SidecarStyle, log: Path) -> Outcome:
+def _apply_one(decision: Decision, style: SidecarStyle, log: Path, by_path: dict[Path, Decision]) -> Outcome:
     """Выполняет одно решение и пишет его в журнал."""
     image = decision.path
     outcome = Outcome(str(image), decision.action.value, "done")
@@ -249,6 +255,16 @@ def _apply_one(decision: Decision, style: SidecarStyle, log: Path) -> Outcome:
     actual = file_sha256(image)
     if actual != decision.sha256:
         return Outcome(str(image), decision.action.value, "skipped", "хеш кадра не тот, что при отсмотре")
+    if decision.mark is not None and decision.mark.join_pair:
+        # При пересъёмке одной стороны нельзя обновлять только вторую половину пары.
+        other = image.with_name(decision.mark.pair)
+        partner = by_path.get(other)
+        if partner is None or not decision.mark.joins_with(image.name, partner.mark):
+            return Outcome(str(image), decision.action.value, "skipped", f"нет ответной отметки для {other.name}")
+        if not other.is_file() or file_sha256(other) != partner.sha256:
+            return Outcome(
+                str(image), decision.action.value, "skipped", f"парный кадр изменился или отсутствует: {other.name}"
+            )
     sidecar = _own_sidecar(image)
     before = sidecar.read_bytes().decode("utf-8") if sidecar else None
     if decision.action == Action.REMOVE:
@@ -324,9 +340,10 @@ def apply_decisions(
         return report
     check_sync([d.path for d in items], sync_root)
     log.parent.mkdir(parents=True, exist_ok=True)
+    by_path = {d.path: d for d in items}
     for decision in items:
         try:
-            report.outcomes.append(_apply_one(decision, style, log))
+            report.outcomes.append(_apply_one(decision, style, log, by_path))
         except OSError as exc:
             report.outcomes.append(Outcome(str(decision.path), decision.action.value, "failed", str(exc)))
     return report

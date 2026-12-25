@@ -21,6 +21,7 @@ from ocr_utils_2.spread_marks.xmp import (
     MarkState,
     SidecarError,
     StaleMarkError,
+    frames_to_join,
     pages_to_process,
     read_mark,
 )
@@ -38,6 +39,7 @@ __all__ = [
     "SpreadMark",
     "SpreadSidecar",
     "StaleMarkError",
+    "frames_to_join",
     "keyword_vocabulary",
     "pages_to_process",
     "read_mark",
