@@ -61,7 +61,7 @@ coverage перехватывает `sys.settrace`, и брейкпоинты п
 
 Навыки (`.agents/skills/*/SKILL.md`): `run-checks`, `add-dependency`, `write-tests`, `new-module`,
 `code-review-local`, `raf-orientation`, [`reshoot-review`](.agents/skills/reshoot-review/SKILL.md),
-[`spread-marks`](.agents/skills/spread-marks/SKILL.md), `start-experiment`, `finish-experiment`.
+[`spread-marks`](.agents/skills/spread-marks/SKILL.md), [`ink-glare`](.agents/skills/ink-glare/SKILL.md), `start-experiment`, `finish-experiment`.
 Их переносимость проверяет `tests/test_agent_skills.py`.
 
 `reshoot-review` помогает проверять фотографии журнальных разворотов и составлять списки на доскан.
