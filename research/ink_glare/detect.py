@@ -27,6 +27,28 @@ MAX_COVER = 0.33
 # Меньше осевых пикселей в окне — судить не по чему.
 MIN_AXIS = 120
 
+# --- Поиск бликующих мест (``find_glare``) ---
+# Клетка карты и окно, клеток: окно около 1 см, блик виден уже на паре слов.
+CELL, WINDOW = 48, 4
+# Полутолщина штрихов, по которым судим, px.
+STROKE_WIDTH = (1.5, 5.0)
+# Меньше осевых пикселей или разных букв — в окне пара знаков, оценка случайна.
+MIN_POINTS, MIN_LETTERS = 80, 6
+# Глубина краски: от этой до этой середина штриха считается посветлевшей от 0 до 1.
+FADE = (0.85, 0.4)
+# Блик добавляет краске цвет лампы: штрих не только светлеет, но и синеет. Вес подобран на ХиП 1990/09 и ЭКО 1972/05.
+BLUE_WEIGHT = 3.0
+# Окно с такой оценкой — явный блик.
+GLARE_SCORE = 0.45
+# Тяжесть дефекта считается от этого уровня: ниже — обычная печать.
+NORMAL_SCORE = 0.35
+# Длиннее, px, и тоньше этой доли — линейка, сгиб или край листа, а не буква.
+LONG_LINE, LINE_RATIO = 150, 0.12
+LINE_GAP = 25
+# Почти чёрная, но синяя краска — штамп или чернила: у блика синеет только посветлевшее.
+STAMP_BLUE, STAMP_DEPTH = 0.2, 0.55
+CM2 = (CELL / 171) ** 2
+
 
 @dataclass(frozen=True)
 class GlareTiles:
@@ -36,6 +58,27 @@ class GlareTiles:
     """Доля осевых пикселей со светлой серединой, NaN — мало штрихов."""  # noqa: RUF001
     axis: Array
     """Число осевых пикселей в окне."""
+
+
+@dataclass(frozen=True)
+class GlareMap:
+    """Карта блика по клеткам ``CELL``."""
+
+    score: Array
+    """Посветление плюс синева краски в окне, NaN — мало букв."""
+
+    def area(self, columns: slice = slice(None), level: float = GLARE_SCORE) -> float:
+        """Площадь мест с явным бликом, см²."""
+        return float((self.score[:, columns] >= level).sum()) * CM2
+
+    def severity(self, columns: slice = slice(None)) -> float:
+        """Тяжесть дефекта: сила, сложенная по площади (превышение обычной печати × см²)."""
+        return float(np.nansum(np.clip(self.score[:, columns] - NORMAL_SCORE, 0, None))) * CM2
+
+    def top(self, columns: slice = slice(None)) -> float:
+        """Самая высокая оценка."""
+        part = self.score[:, columns]
+        return float(np.nanmax(part)) if np.isfinite(part).any() else 0.0
 
 
 def ink_depth(bgr: Array) -> tuple[Array, Array]:
@@ -111,3 +154,40 @@ def glare_tiles(depth: Array, sheet: Array) -> GlareTiles:
         (count >= MIN_AXIS) & (cover < MAX_COVER), total(axis & (smooth < SOLID_DEPTH)) / np.maximum(count, 1), np.nan
     )
     return GlareTiles(share.astype(np.float32), count)
+
+
+def find_glare(bgr: Array) -> GlareMap:
+    """Где краска бликует: середины штрихов посветлели и посинели, причём сразу у нескольких букв."""
+    depth, paper = ink_depth(bgr)
+    sheet = sheet_mask(bgr, paper) & ~picture_mask(bgr, depth)
+    smooth = cv2.GaussianBlur(depth, (0, 0), 0.7)
+    mask = ((smooth > INK_DEPTH) & sheet).astype(np.uint8)
+    distance = cv2.distanceTransform(mask, cv2.DIST_L2, 3)
+    ridge = distance >= cv2.dilate(distance, np.ones((3, 3), np.uint8)) - 0.01
+    y, x = np.nonzero(ridge & (distance >= STROKE_WIDTH[0]) & (distance < STROKE_WIDTH[1]))
+    # Сгиб распадается на обрывки не длиннее буквы: склеить их, но не соседние строки.
+    joined = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((LINE_GAP, 1), np.uint8))
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(joined, ltype=cv2.CV_32S)
+    letter = labels[y, x]
+    sides = stats[letter][:, [cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT]]
+    keep = ~((sides.max(1) > LONG_LINE) & (sides.min(1) < LINE_RATIO * sides.max(1)))
+    y, x, letter = y[keep], x[keep], letter[keep]
+
+    colour = cv2.GaussianBlur(bgr, (0, 0), 0.7)[y, x].astype(np.float32) / np.maximum(paper[y, x], 1)[:, None]
+    blue = colour[:, 0] - colour[:, 2]
+    keep = ~((blue > STAMP_BLUE) & (smooth[y, x] > STAMP_DEPTH))
+    y, x, letter, blue = y[keep], x[keep], letter[keep], blue[keep]
+    fade = np.clip((FADE[0] - smooth[y, x]) / (FADE[0] - FADE[1]), 0, 1)
+    rows, cols = bgr.shape[0] // CELL + 1, bgr.shape[1] // CELL + 1
+    cell = (y // CELL) * cols + x // CELL
+
+    def total(index: Array, weight: Array | None = None) -> Array:
+        tiles = np.bincount(index, weight, rows * cols).reshape(rows, cols).astype(np.float64)
+        side = (WINDOW, WINDOW)
+        return np.asarray(cv2.blur(tiles, side, borderType=cv2.BORDER_CONSTANT)) * WINDOW * WINDOW
+
+    count = total(cell)
+    # Буква на границе клеток считается в каждой: для порога «несколько букв» это неважно.
+    letters = total(np.unique(np.stack([cell, letter]), axis=1)[0])
+    score = total(cell, fade + BLUE_WEIGHT * np.clip(blue, -0.05, 0.2)) / np.maximum(count, 1)
+    return GlareMap(np.where((count >= MIN_POINTS) & (letters >= MIN_LETTERS), score, np.nan).astype(np.float32))

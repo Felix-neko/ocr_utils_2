@@ -21,12 +21,12 @@ from ink_glare.restore import (
     PAPER_DOUBT,
     PAPER_SHARE,
     PAPER_SHEET,
-    PEPPER_AREA,
     PEPPER_CORE,
     TARGET,
     USER_POWER,
     USER_WHITE,
     ZONE_PX,
+    shade_small,
 )
 from ink_glare.restore_fast import MARGIN, Box, PaperColour, _cut, _grow, zone_boxes
 
@@ -214,19 +214,8 @@ def darkened(source: Tensor, depth: Tensor, weight: Tensor, restored: Tensor) ->
 
 
 def clean_tone(darker: Tensor, low: Tensor, high: Tensor) -> Tensor:
-    """Кривая клетки и «перец»."""
-    tone = (1 - ((darker - low) / (high - low)).clamp(0, 1)) ** USER_POWER
-    labels, areas = _labels(tone < 0.8)
-    tiny = areas < PEPPER_AREA
-    tiny[0] = False
-    spots = tiny[labels]
-    names = labels[spots]
-    where = torch.from_numpy(np.flatnonzero(spots)).to(CUDA)
-    darkest = np.zeros(len(areas), np.float32)
-    np.maximum.at(darkest, names, darker.flatten()[where].cpu().numpy())
-    gone = where[torch.from_numpy(darkest[names] < PEPPER_CORE).to(CUDA)]
-    tone.view(-1)[gone] = 1
-    return tone
+    """Кривая клетки; мелкие бледные пятна остаются: среди них обрывки штрихов."""
+    return (1 - ((darker - low) / (high - low)).clamp(0, 1)) ** USER_POWER
 
 
 @torch.inference_mode()
@@ -244,6 +233,7 @@ def restore_cuda(bgr: Array) -> tuple[Array, Array]:
     skip = (~zone.sheet | zone.fill).cpu().numpy()
     (local_colour, local_sure), (ground_colour, ground_sure) = colours.maps(), colours.maps(skip)
     bare_colour, bare_sure = colours.maps(zone.finger.cpu().numpy())
+    shade_map = shade_small(zone.small)
     load_all = zone.weight
     glaring = load_all * upscale(strength, shape, (0, shape[0], 0, shape[1]))[0] > 0
     soft = torch.from_numpy(cv2.GaussianBlur(bgr, (0, 0), 0.6)).to(CUDA).permute(2, 0, 1)
@@ -261,6 +251,8 @@ def restore_cuda(bgr: Array) -> tuple[Array, Array]:
         colour = upscale(local_colour.small, shape, outer).clamp(min=1)
         local = torch.where(known, darkest_share(blur(source, 0.6), colour), 0.0)
         del colour
+        shade = upscale(shade_map, shape, outer).clamp(min=1)
+        local = torch.minimum(local, darkest_share(blur(source, 0.6), shade))
         gentle = darkened(source, depth, load, gentle_depth(local, known, load > 0))
         gentle = torch.where(covered, source, gentle)
         level = upscale(paper, cells, outer)
@@ -270,6 +262,8 @@ def restore_cuda(bgr: Array) -> tuple[Array, Array]:
         nearest = torch.minimum(darker, darkest_share(soft[:, cut[0], cut[1]].float(), close))
         doubt = torch.where(some, step(1 - (close / level).amax(0), *PAPER_DOUBT), 1.0)
         darker = nearest + (darker - nearest) * doubt
+        # Темнее клетки, но не темнее фона вокруг — это тень или край листа, а не краска.
+        darker = torch.minimum(darker, darkest_share(soft[:, cut[0], cut[1]].float(), shade))
         low = upscale(white, cells, outer)[0]
         high = torch.maximum(upscale(np.clip(pale * 1.1, 0.3, 0.75), cells, outer)[0], low + 0.1)
         tone = clean_tone(darker, low, high)
@@ -280,7 +274,7 @@ def restore_cuda(bgr: Array) -> tuple[Array, Array]:
         part = ((plain - PAPER_SHEET[0]) / (PAPER_SHEET[1] - PAPER_SHEET[0])).clamp(0, 1)
         nearby = close + (nearby - close) * part
         doubt = torch.where(some | (part >= 1), step(1 - (nearby / level).amax(0), *PAPER_DOUBT), 1.0)
-        ground = nearby + (level - nearby) * doubt
+        ground = torch.minimum(nearby + (level - nearby) * doubt, shade)
         mixed = (gentle * (1 - share) + ground * tone * share).round()
         final = torch.where(share > 0, mixed, gentle).clamp(0, 255).byte()
         final = final[:, box[0] - outer[0] : box[1] - outer[0], box[2] - outer[2] : box[3] - outer[2]]

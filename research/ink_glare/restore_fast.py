@@ -21,7 +21,6 @@ from ink_glare.restore import (
     PAPER_DOUBT,
     PAPER_SHARE,
     PAPER_SHEET,
-    PEPPER_AREA,
     PEPPER_CORE,
     TARGET,
     USER_POWER,
@@ -32,7 +31,10 @@ from ink_glare.restore import (
     _step,
     finger_mask,
     fold_shadow,
+    foreign_small,
+    shade_small,
     solid_fill,
+    spot_tiles,
     text_sheet,
     zone_weight,
 )
@@ -288,28 +290,22 @@ def darkened(bgr: Array, depth: Array, weight: Array, restored: Array) -> Array:
 
 
 def clean_tone(darker: Array, low: Array, high: Array) -> Array:
-    """Кривая клетки и «перец»: мелкое пятно без тёмного ядра уходит в бумагу."""
-    tone = (1 - np.clip((darker - low) / (high - low), 0, 1)) ** USER_POWER
-    count, labels, stats, _ = cv2.connectedComponentsWithStats((tone < 0.8).astype(np.uint8), connectivity=8)
-    tiny = stats[:, cv2.CC_STAT_AREA] < PEPPER_AREA
-    tiny[0] = False
-    spots = tiny[labels]
-    names = labels[spots]
-    darkest = np.zeros(count, np.float32)
-    np.maximum.at(darkest, names, darker[spots])
-    tone[spots] = np.where(darkest[names] < PEPPER_CORE, 1, tone[spots])
-    return np.asarray(tone, np.float32)
+    """Кривая клетки; мелкие бледные пятна остаются: среди них обрывки штрихов."""
+    return np.asarray((1 - np.clip((darker - low) / (high - low), 0, 1)) ** USER_POWER, np.float32)
 
 
 def find_zone(bgr: Array) -> tuple[Array, Array, Array]:
     """Глубина краски, рабочий лист без пальцев и вес зоны блика."""
     depth, paper = ink_depth(bgr)
     sheet = text_sheet(bgr, depth, paper)
-    weight = zone_weight(glare_tiles(np.where(sheet, depth, 0), sheet).pale, depth.shape)
+    weight = zone_weight(glare_tiles(np.where(sheet, depth, 0), sheet).pale, depth.shape, spot_tiles(bgr))
     if weight.any():
         finger = finger_mask(bgr)
         sheet &= ~finger
-        weight = np.where(fold_shadow(paper) | finger, 0, weight).astype(np.float32)
+        size = (depth.shape[1] // 4, depth.shape[0] // 4)
+        foreign = foreign_small(shade_small(cv2.resize(bgr, size, interpolation=cv2.INTER_AREA)))
+        wide = cv2.resize(foreign, (depth.shape[1], depth.shape[0]), interpolation=cv2.INTER_NEAREST) > 0
+        weight = np.where(fold_shadow(paper) | finger | wide, 0, weight).astype(np.float32)
     return depth, sheet, weight
 
 
@@ -332,6 +328,7 @@ def restore_fast(bgr: Array, coarse: bool = False) -> tuple[Array, Array]:
     local_colour, local_sure = colours.maps()
     bare_colour, bare_sure = colours.maps(finger_mask(bgr))
     ground_colour, ground_sure = colours.maps(~sheet | fill)
+    shade_map = Upscaled(shade_small(small), depth.shape)
     glaring = np.zeros_like(active)
     for box in boxes:
         glaring[_cut(box)] = weight[_cut(box)] * strength[box] > 0
@@ -346,6 +343,8 @@ def restore_fast(bgr: Array, coarse: bool = False) -> tuple[Array, Array]:
         fine = cv2.GaussianBlur(source.astype(np.float32), (0, 0), 0.6)
         known = local_sure[outer] > 0.02
         local = np.where(known, darkest_share(fine, np.maximum(local_colour[outer], 1)), 0)
+        shade = np.maximum(shade_map[outer], 1)
+        local = np.minimum(local, darkest_share(fine, shade))
         gentle = darkened(source, depth[cut], load, gentle_depth(local, known, active[cut], coarse))
 
         gentle[covered] = source[covered]  # Заливку не правим вовсе.
@@ -359,6 +358,8 @@ def restore_fast(bgr: Array, coarse: bool = False) -> tuple[Array, Array]:
         near_dark = darkest_share(cv2.GaussianBlur(source, (0, 0), 0.6).astype(np.float32), close)
         nearest = np.minimum(darker, near_dark)
         darker = np.where(some, nearest + (darker - nearest) * gap, darker).astype(np.float32)
+        # Темнее клетки, но не темнее фона вокруг — это тень или край листа, а не краска.
+        darker = np.minimum(darker, darkest_share(cv2.GaussianBlur(source, (0, 0), 0.6).astype(np.float32), shade))
         low = white_map[outer]
         tone = clean_tone(darker, low, np.maximum(pale_map[outer], low + 0.1))
         inner = cv2.erode((load > 0).astype(np.uint8), np.ones((31, 31), np.uint8)).astype(np.float32)
@@ -371,7 +372,7 @@ def restore_fast(bgr: Array, coarse: bool = False) -> tuple[Array, Array]:
         plain = np.clip((ground_sure[outer][mask] - PAPER_SHEET[0]) / (PAPER_SHEET[1] - PAPER_SHEET[0]), 0, 1)
         nearby = close[mask] + (nearby - close[mask]) * plain[:, None]
         seen = np.where(some[mask] | (plain >= 1), _step((1 - nearby / cell).min(1), *PAPER_DOUBT), 1)
-        ground = nearby + (cell - nearby) * seen[:, None]
+        ground = np.minimum(nearby + (cell - nearby) * seen[:, None], shade[mask])
         mixed = gentle[mask] * (1 - part) + ground * tone[mask][:, None] * part
         gentle[mask] = np.round(mixed).clip(0, 255).astype(np.uint8)
         place = _cut((box[0] - outer[0], box[1] - outer[0], box[2] - outer[2], box[3] - outer[2]))

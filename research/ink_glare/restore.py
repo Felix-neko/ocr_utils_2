@@ -12,7 +12,19 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from ink_glare.detect import TILE, glare_tiles, ink_depth, picture_labels, picture_mask, sheet_mask, stroke_axis
+from ink_glare.detect import (
+    CELL,
+    GLARE_SCORE,
+    NORMAL_SCORE,
+    TILE,
+    find_glare,
+    glare_tiles,
+    ink_depth,
+    picture_labels,
+    picture_mask,
+    sheet_mask,
+    stroke_axis,
+)
 
 Array = NDArray[Any]
 
@@ -30,14 +42,27 @@ def _darkest(values: Array) -> Array:
     return np.asarray(cv2.max(cv2.max(blue, green), red))
 
 
-def zone_weight(pale: Array, shape: tuple[int, int]) -> Array:
-    """Плавный вес 0..1 зоны блика по карте плиток; одиночные плитки отбрасываются."""
-    weight = zone_tiles(pale)
+def zone_weight(pale: Array, shape: tuple[int, int], spots: Array | None = None) -> Array:
+    """Плавный вес 0..1 зоны блика по карте плиток; одиночные плитки отбрасываются. ``spots`` — из ``spot_tiles``."""
+    weight = zone_tiles(pale) if spots is None else np.maximum(zone_tiles(pale), spots)
     gy, gx = weight.shape
     big = cv2.resize(weight, (gx * TILE, gy * TILE), interpolation=cv2.INTER_LINEAR)
     return np.asarray(
         cv2.copyMakeBorder(big, 0, shape[0] - gy * TILE, 0, shape[1] - gx * TILE, cv2.BORDER_CONSTANT, value=0)
     )
+
+
+def spot_tiles(bgr: Array) -> Array:
+    """Вес зоны по ``find_glare``: узкий блик среди здоровых букв доля светлых середин не замечает."""
+    score = np.nan_to_num(find_glare(bgr).score)
+    _, labels = cv2.connectedComponents((score >= NORMAL_SCORE).astype(np.uint8), connectivity=8)
+    seeds = np.unique(labels[score >= GLARE_SCORE])
+    found = np.isin(labels, seeds[seeds > 0]).astype(np.uint8)
+    # Плитка входит в зону, если блик задел её хоть одной клеткой.
+    cells = cv2.resize(found, None, fx=CELL, fy=CELL, interpolation=cv2.INTER_NEAREST)
+    rows, cols = bgr.shape[0] // TILE, bgr.shape[1] // TILE
+    tiles = cells[: rows * TILE, : cols * TILE].reshape(rows, TILE, cols, TILE).max((1, 3))
+    return np.asarray(cv2.dilate(tiles.astype(np.float32), np.ones((3, 3), np.uint8)))
 
 
 def zone_tiles(pale: Array) -> Array:
@@ -234,14 +259,19 @@ def paper_depth(bgr: Array, depth: Array, weight: Array, keep_edge: bool = False
 BRIDGE_REACH = 2
 
 
-def local_paper_depth(bgr: Array, depth: Array, weight: Array, guard: bool = False) -> Array:
+def local_paper_depth(
+    bgr: Array, depth: Array, weight: Array, guard: bool = False, shade: Array | None = None
+) -> Array:
     """Отстройка от бумаги с кривой, своей в каждой точке штриха.
 
     Чёрная точка — глубина следа в самом этом месте (окно в пару толщин штриха), поэтому бледная перемычка чернеет
     так же, как уцелевшие части буквы. Белая — по местному шуму бумаги.
-    ``guard`` — не утолщать наружный край штриха.
+    ``guard`` — не утолщать наружный край штриха; ``shade`` — фон (``paper_shade``), темнее которого только краска.
     """
     darker, known = darker_than_paper(bgr, depth)
+    if shade is not None:
+        fine = cv2.GaussianBlur(bgr.astype(np.float32), (0, 0), 0.6)
+        darker = np.minimum(darker, _darkest(1 - fine / shade))
     active = weight > 0
     blank = ((cv2.dilate((darker > 0.09).astype(np.uint8), np.ones((7, 7), np.uint8)) == 0) & known).astype(np.float32)
     share = cv2.GaussianBlur(blank, (0, 0), 25)
@@ -571,6 +601,69 @@ PAPER_ANY = 0.0005
 PAPER_SHEET = (0.005, 0.05)
 
 
+# Всё уже этого, px вчетверо мельче кадра, — краска; шире — тень, край листа, палец.
+SHADE_SIDE = 11
+# Серая полоса вдоль листа (край страницы, стопка): шире буквенного штриха и выше любой буквы, те же px.
+STRIP_WIDTH, STRIP_HEIGHT, STRIP_DEPTH = 3, 75, 0.1
+
+
+def shade_small(small_bgr: Array) -> Array:
+    """Фон без штрихов на карте вчетверо мельче кадра: плавная тень и широкие серые полосы в нём остаются."""
+    side = np.ones((SHADE_SIDE, SHADE_SIDE), np.uint8)
+    small = small_bgr.astype(np.float32)
+    shade = np.asarray(cv2.morphologyEx(small, cv2.MORPH_CLOSE, side))
+    dark = (_darkest(1 - small / np.maximum(shade, 1)) > STRIP_DEPTH).astype(np.uint8)
+    dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((STRIP_WIDTH, STRIP_WIDTH), np.uint8))
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(dark, connectivity=8)
+    height = stats[:, cv2.CC_STAT_HEIGHT]
+    # Средняя ширина, а не рамка: полоса у края часто сходится углом с нижним краем листа.
+    strip = (height > STRIP_HEIGHT) & (height > 3 * stats[:, cv2.CC_STAT_AREA] / height)
+    strip[0] = False
+    near = cv2.dilate(strip[labels].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    return np.where(near[..., None], small, shade).astype(np.float32)
+
+
+# Фото: фон рваный, а под текстом и в тени он плавный. Перепад, его густота и окно, px вчетверо мельче кадра.
+PHOTO_JUMP, PHOTO_DENSITY, PHOTO_SIDE = 0.04, 0.2, 41
+PHOTO_WIDTH, PHOTO_INSET = 51, 13
+# Крышка подшивки и форзац: фон цветной, а бумага — нет; темнее второго порога — чёрная подложка.
+COVER_TINT, COVER_DARK = 0.25, 0.35
+
+
+def foreign_small(shade: Array) -> Array:
+    """Где править нельзя: фото и цветная крышка вокруг листа. ``shade`` — из ``shade_small``."""
+    light = shade.max(2)
+    page = float(np.percentile(light, 80))
+    dark = (light < COVER_DARK * page).astype(np.uint8)
+    tinted = (light - shade.min(2) > COVER_TINT * np.maximum(light, 1)).astype(np.uint8)
+    _, labels = cv2.connectedComponents(dark | tinted)
+    rim = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
+    around = np.isin(labels, rim[rim > 0])
+    three = np.ones((3, 3), np.uint8)
+    jump = (cv2.dilate(light, three) - cv2.erode(light, three) > PHOTO_JUMP * page) & (
+        cv2.dilate(around.astype(np.uint8), np.ones((13, 13), np.uint8)) == 0
+    )
+    dense = (cv2.blur(jump.astype(np.float32), (PHOTO_SIDE, PHOTO_SIDE)) > PHOTO_DENSITY).astype(np.uint8)
+    dense = cv2.morphologyEx(dense, cv2.MORPH_CLOSE, np.ones((PHOTO_SIDE, PHOTO_SIDE), np.uint8))
+    # Край листа и сгиб — тоже перепады, но узкой полосой.
+    dense = cv2.morphologyEx(dense, cv2.MORPH_OPEN, np.ones((PHOTO_WIDTH, PHOTO_WIDTH), np.uint8))
+    photo = np.zeros_like(dense)
+    outlines, _ = cv2.findContours(dense, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    cv2.drawContours(photo, outlines, -1, 1, cv2.FILLED)
+    # Окно густоты выходит за край фото: отступаем, чтобы не задеть соседнюю строку.
+    photo = cv2.erode(photo, np.ones((PHOTO_INSET, PHOTO_INSET), np.uint8))
+    cover = cv2.dilate((around & (tinted > 0)).astype(np.uint8), three)
+    return np.asarray(photo | cover)
+
+
+def paper_shade(bgr: Array) -> tuple[Array, Array]:
+    """``shade_small`` и ``foreign_small`` в размере кадра."""
+    height, width = bgr.shape[:2]
+    shade = shade_small(cv2.resize(bgr, (width // 4, height // 4), interpolation=cv2.INTER_AREA))
+    foreign = cv2.resize(foreign_small(shade), (width, height), interpolation=cv2.INTER_NEAREST) > 0
+    return np.maximum(cv2.resize(shade, (width, height), interpolation=cv2.INTER_LINEAR), 1), foreign
+
+
 def zones_by_glare(
     bgr: Array,
     depth: Array,
@@ -606,21 +699,27 @@ def zones_by_glare(
         nearest = np.minimum(darker, _darkest(1 - fine / close))
         doubt = np.where(known, _step(1 - (close / level).max(2), *PAPER_DOUBT), 1)
         darker = (nearest + (darker - nearest) * doubt).astype(np.float32)
+        # Темнее клетки, но не темнее фона вокруг — это тень или край листа, а не краска.
+        shade, _ = paper_shade(bgr)
+        darker = np.minimum(darker, _darkest(1 - fine / shade)).astype(np.float32)
         # Лист вне рабочей области — это пальцы, их тень, край страницы и фото.
         ground, plain = paper_share(bgr, depth, skip=~sheet | fill)
         part = np.clip((plain - PAPER_SHEET[0]) / (PAPER_SHEET[1] - PAPER_SHEET[0]), 0, 1)
         ground = close + (ground - close) * part[..., None]
         doubt = np.where(known | (part >= 1), _step(1 - (ground / level).max(2), *PAPER_DOUBT), 1)
-        ground = ground + (level - ground) * doubt[..., None]
+        ground = np.minimum(ground + (level - ground) * doubt[..., None], shade)
     low = _spread(white, shape)
     high = np.maximum(_spread(np.clip(pale * 1.1, 0.3, 0.75), shape), low + 0.1)
     tone = (1 - np.clip((darker - low) / (high - low), 0, 1)) ** USER_POWER
-    count, labels, stats, _ = cv2.connectedComponentsWithStats((tone < 0.8).astype(np.uint8), connectivity=8)
-    darkest = np.zeros(count, np.float32)
-    np.maximum.at(darkest, labels.ravel(), darker.ravel().astype(np.float32))
-    pepper = (stats[:, cv2.CC_STAT_AREA] < PEPPER_AREA) & (darkest < PEPPER_CORE)
-    pepper[0] = False
-    tone = np.where(pepper[labels], 1, tone).astype(np.float32)
+    # В zones5 «перец» остаётся: под него попадают бледные обрывки штрихов, а они нужны для дорисовки букв.
+    if whiten:
+        count, labels, stats, _ = cv2.connectedComponentsWithStats((tone < 0.8).astype(np.uint8), connectivity=8)
+        darkest = np.zeros(count, np.float32)
+        np.maximum.at(darkest, labels.ravel(), darker.ravel().astype(np.float32))
+        pepper = (stats[:, cv2.CC_STAT_AREA] < PEPPER_AREA) & (darkest < PEPPER_CORE)
+        pepper[0] = False
+        tone = np.where(pepper[labels], 1, tone)
+    tone = tone.astype(np.float32)
     if bridge:
         patch = cv2.GaussianBlur(stroke_bridges(tone, darker, low).astype(np.float32), (0, 0), 0.6)
         tone = np.minimum(tone, 1 - np.clip(patch * 1.3, 0, 1))
@@ -652,14 +751,19 @@ def restore(bgr: Array, variant: str, predicted: Array | None = None) -> tuple[A
     depth, paper = ink_depth(bgr)
     if variant in ("zones4", "zones4b", "zones5"):
         sheet = text_sheet(bgr, depth, paper)
-        weight = zone_weight(glare_tiles(np.where(sheet, depth, 0), sheet).pale, depth.shape)
+        spots = spot_tiles(bgr) if variant == "zones5" else None
+        weight = zone_weight(glare_tiles(np.where(sheet, depth, 0), sheet).pale, depth.shape, spots)
         weight = np.where(fold_shadow(paper), 0, weight).astype(np.float32)
         if variant == "zones5":
             finger = finger_mask(bgr)
             sheet &= ~finger
             weight = np.where(finger, 0, weight).astype(np.float32)
         strength = glare_strength(depth, sheet, worst=True)
-        gentle = _apply(bgr, depth, weight, local_paper_depth(bgr, depth, weight, guard=True))
+        shade = None
+        if variant == "zones5":
+            shade, foreign = paper_shade(bgr)
+            weight = np.where(foreign, 0, weight).astype(np.float32)
+        gentle = _apply(bgr, depth, weight, local_paper_depth(bgr, depth, weight, True, shade))
         fixed = zones_by_glare(
             bgr, depth, sheet, weight, gentle, strength, bridge=variant == "zones4b", whiten=variant != "zones5"
         )

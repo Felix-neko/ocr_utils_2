@@ -34,7 +34,10 @@ from ink_glare.restore import (
     _step,
     finger_small,
     fold_small,
+    foreign_small,
+    shade_small,
     solid_small,
+    spot_tiles,
     text_pictures,
     zone_tiles,
 )
@@ -212,7 +215,7 @@ def find_zone_cuda(bgr: Array) -> Zone | None:
     covered = spread(fill, shape)
     sheet = spread(leaf, shape) & ~spread(pictures, shape) & ~covered
     pale = glare_share(blur(torch.where(sheet, depth, 0.0)[None], 0.7)[0], sheet)
-    tiles = zone_tiles(pale)
+    tiles = np.maximum(zone_tiles(pale), spot_tiles(bgr))
     if not tiles.any():
         return None
     rows, cols = tiles.shape
@@ -223,7 +226,7 @@ def find_zone_cuda(bgr: Array) -> Zone | None:
     sixteenth = (round(height / 16), round(width / 16))
     fold = spread(fold_small(shrink(paper[None], sixteenth, 16)[0].cpu().numpy()), shape)
     sheet &= ~finger
-    weight[fold | finger] = 0
+    weight[fold | finger | spread(foreign_small(shade_small(small)), shape)] = 0
     if not bool(weight.any()):
         return None
     return Zone(depth, sheet, covered, finger, weight, page, strength_small(depth, sheet), small, small_depth)
