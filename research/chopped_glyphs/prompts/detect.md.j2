@@ -1,0 +1,7 @@
+The sheet shows {{ count }} numbered fragments of a scanned Russian book page. Lamp glare destroyed part of the printing ink, so some letters are chopped: their strokes are interrupted, broken into separate specks, or partly missing. Other letters are intact.
+
+For EVERY numbered fragment report the printed word and which letters are chopped.
+- "n": the number of the fragment.
+- "text": the word exactly as printed, in Russian letters, with punctuation. A line may break a word, so an unfinished word is normal. Do not complete it.
+- "damaged": positions of the chopped letters in "text", counting from 1. A letter is chopped if a piece of its stroke is missing: an arc is open, a stem is interrupted, a crossbar is gone. A slightly rough or thin edge is not damage. An empty list means every letter is whole.
+Judge every letter separately and do not skip fragments.

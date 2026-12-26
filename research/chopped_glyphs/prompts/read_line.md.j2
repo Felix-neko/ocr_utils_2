@@ -1,0 +1,7 @@
+The picture shows {{ count }} numbered places of a scanned Russian book page damaged by lamp glare. Each place is shown as three strips of the same area: the original photo, the same photo with contrast raised, and the photo after ink restoration. The word to read is inside the red frame; the words around it are given as context.
+
+For every place return:
+- "n": the number of the place.
+- "text": the framed word exactly as printed, in Russian letters, with the punctuation that is inside the frame. If the frame cuts the line at a hyphen or the word starts on the previous line, return only the printed part.
+- "sure": true only if the remaining ink of every letter agrees with your reading. If a letter is guessed from the meaning and the ink does not confirm it, return false.
+Never correct the printed text and never complete a word.

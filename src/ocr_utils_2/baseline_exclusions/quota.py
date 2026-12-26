@@ -105,8 +105,8 @@ def read_agy() -> list[QuotaWindow]:
     return parse_agy(_run([_program("agy"), "-p", "/usage", "--output-format", "json"]))
 
 
-def read_codex() -> list[QuotaWindow]:
-    """Лимиты Codex через его локальный app-server; без ``codex`` в PATH берётся копия из PyCharm."""
+def codex_program() -> tuple[str, dict[str, str]]:
+    """Программа Codex и окружение для неё; без ``codex`` в PATH берётся копия из PyCharm."""
     env = os.environ.copy()
     agents = Path.home() / ".cache/JetBrains"
     found = shutil.which("codex")
@@ -118,7 +118,12 @@ def read_codex() -> list[QuotaWindow]:
         node = _newest(agents.glob("*/acp-agents/.runtimes/node/*/bin"))
         if node is not None:
             env["PATH"] = f"{node}{os.pathsep}{env.get('PATH', '')}"
-    return parse_codex(_codex_answer(found, env), time.time())
+    return found, env
+
+
+def read_codex() -> list[QuotaWindow]:
+    """Лимиты Codex через его локальный app-server."""
+    return parse_codex(_codex_answer(*codex_program()), time.time())
 
 
 READERS: dict[str, Callable[[], list[QuotaWindow]]] = {

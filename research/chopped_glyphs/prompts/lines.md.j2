@@ -1,0 +1,20 @@
+The picture is a strongly enlarged Russian word from a scanned book: "{{ word }}". Lamp glare destroyed part of the ink, and some letters are broken into fragments. {% if grid %}A blue coordinate grid is drawn over it: x grows to the right, y grows downwards, both from 0 to 1000; the labels are on the edges. {% endif %}{% if grid %}Give all coordinates in the answer in this grid; the white margins with the labels lie outside it.{% else %}All coordinates in the answer are on the 0..1000 scale of the whole picture: x = 0 is the left edge, x = 1000 the right edge, y = 0 the top edge, y = 1000 the bottom edge.{% endif %}
+
+Your task is to draw the centre lines of the strokes of the damaged letters, so that a pen following them would restore the letter.
+{% if glyphs %}{% if choose %}These are the letters of the word; restore every letter that has a gap or a missing stroke, even a small one, and skip the intact ones. Each letter{% else %}Restore only these letters; each one{% endif %} is marked on the picture by a red frame with its number:
+{% for g in glyphs %}- glyph {{ g.n }}: must become the letter "{{ g.char }}"; frame x {{ g.x0 }}..{{ g.x1 }}, y {{ g.y0 }}..{{ g.y1 }}{% if anatomy %}; {{ g.anatomy }}{% endif %}
+
+{% endfor %}{% else %}Find the damaged letters yourself. "n" is the position of the letter in the word, counting from 1.{% if reference %} Check every letter of the word in turn and return an item for each one: lines for every letter with a gap or a missing stroke, even a small one; "refuse": true and empty "lines" for an intact letter.{% endif %}
+{% endif %}{% if describe %}First, for each letter, write in "seen" which parts survived and which strokes are missing, with approximate coordinates of the ends of the surviving fragments. Only then give the lines.
+{% endif %}{% if reference %}The strip above the grid shows the same letters printed intact on the same page, {{ reference }}, from left to right; the green line runs along the middle of their strokes. Use it to see how each letter is built: where strokes start, join and end. The damaged letter must end up with the same main strokes in the same proportions. Take the coordinates only from the damaged word inside the grid, never from the strip.
+{% endif %}Rules:
+- A line is a list of points [x, y] along the middle of the stroke. Straight strokes need 2 points, arcs 5-9 points.
+{% if gaps %}- Draw only the missing pieces, never the strokes that survived. Each line bridges one gap: it starts on the dark ink at one side of the gap and ends on the dark ink at the other side, following the stroke that was there. If a stroke has lost its end, the line starts on the ink and goes to where the stroke ended.
+- Restore the main strokes: stems, bowls, diagonals and crossbars. Missing serifs may be left out.{% else %}- Lines must pass through the surviving dark fragments and join them across the gaps. Give the whole skeleton of the letter, serifs are not needed.{% endif %}
+- Do not draw strokes the letter does not have, and do not leave the frame of the letter.
+{% if choose %}- Return an item for every listed letter. If the letter is intact, or its surviving ink clearly does not look like the required letter, return "refuse": true and an empty "lines" for it.{% elif may_refuse %}- If the surviving ink clearly does not look like the required letter, return "refuse": true and an empty "lines" for it.{% else %}- The letters were already confirmed by an independent check: always give lines, "refuse" must be false.{% endif %}
+{% if example %}
+Example: for a letter "н" whose frame is x 100..320, y 180..820, with the middle of the left stem at x = 150 and of the right stem at x = 270, a correct item is {"n": 1, "refuse": false, "lines": [[[150, 190], [150, 810]], [[270, 190], [270, 810]], [[150, 500], [270, 500]]]}. Measure the real positions on the picture, do not copy these numbers.
+{% endif %}{% if review %}
+The green lines on the picture are your previous answer: {{ previous }}. Compare them with the dark fragments, correct every line that misses the ink, and return the complete corrected answer.
+{% endif %}
