@@ -10,8 +10,8 @@
 - `chopped_glyphs` — основной режим [Astra](../research/chopped_glyphs/codex.md). Проба [Gemini](../research/chopped_glyphs/gemini.md) на 5 участках: `Neon+Neon` (`low --compact`) на уровне Opus (166 vs 167 букв, 0 подмен), `Neon+Helium` даёт 3 дефекта без рамок. Для `ink_glare` учтён наклон.
 - `deepseek_exclusions` — контроль пройден, критерий не выполнен. Следующий шаг: измерить связку «DeepSeek размечает, Sonnet проверяет» и считать наклон кодом ([README](../research/deepseek_exclusions/README.md)).
 - `deepseek_layout`: запретные зоны сужены до краски надписей, буквица отделена от строки, ровные логотипы возвращены в опоры, эталон `eg_01` исправлен; ложных опор 0.23 % на ЭГ и 0.36 % на МТС при пороге 0.2 %; ждём просмотра оверлеев ([README](../research/deepseek_layout/README.md)).
-- `ink_glare` — для поиска разрывов после zones5 выбран [гибрид с тремя добавками и резервом](../research/ink_glare/residual_hybrid.md). На [396 сторонах](../research/ink_glare/residual_wide.md) пропущены три high ЭКО. Нужен отдельный поиск вне правки.
-- `library_marks` — навык готов, размечены все 183 выпуска ЭКО из описи, их сайдкары записаны (730). Не размечены 17 выпусков, добавленных 2026-12-25 после описи (1971–1973, 1994/10) ([README](../research/library_marks/README.md)).
+- `ink_glare` — после zones5 выбран [гибрид с тремя добавками и резервом](../research/ink_glare/residual_hybrid.md). Поиск исключает библиотечные пометы по `Pieces` из XMP. На [396 сторонах](../research/ink_glare/residual_wide.md) пропущены три high ЭКО. Нужен отдельный поиск вне правки.
+- `library_marks` — разметка есть у всех 200 выпусков ЭКО, 847 XMP с 2257 пометами. В 20 выпусках 1970–1973 обнаружен дополнительный штамп на с. 33. Середина проверена выборочно ([README](../research/library_marks/README.md)).
 
 ## Направления
 

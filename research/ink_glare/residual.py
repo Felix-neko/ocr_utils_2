@@ -20,7 +20,7 @@ if not __package__:
 from chopped_glyphs.common import LIVE
 from chopped_glyphs.find import Box
 
-from ink_glare.detect import Array, ink_depth
+from ink_glare.detect import Array, ink_depth, without_library_marks
 from ink_glare.residual_context import Context, inspect, primary
 from ink_glare.residual_features import Region, both_regions, measure, split_regions
 from ink_glare.residual_letters import Evidence, adjust, eligible, inspect_word
@@ -302,6 +302,7 @@ def process(
         return []
     before, after, _ = read_pair(path)
     line = fold_line(before) if sides != ["whole"] else np.zeros(2)
+    before, after = without_library_marks(path, before, after)
     if hybrid:
         size, plain, tilted, depth = both_regions(before, after)
         regions = split_regions(plain, line, sides)

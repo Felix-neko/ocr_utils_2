@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
+
+from ocr_utils_2.library_marks import erase_pieces
+from ocr_utils_2.library_marks.refine import pieces_mask
 
 Array = NDArray[Any]
 
@@ -79,6 +83,30 @@ class GlareMap:
         """Самая высокая оценка."""
         part = self.score[:, columns]
         return float(np.nanmax(part)) if np.isfinite(part).any() else 0.0
+
+
+def without_library_marks(path: Path, image: Array, *others: Array) -> tuple[Array, ...]:
+    """Исключить краску библиотечных помет из поиска в координатах после EXIF.
+
+    Все версии одного кадра получают один и тот же фон внутри Pieces. Иначе
+    различия под штампом считаются работой zones5. Дырки и печать, защищённая
+    при разметке, остаются в анализе. При отсутствии XMP копии не нужны.
+    """
+    images = (image, *others)
+    pieces = erase_pieces(path)
+    if not pieces:
+        return images
+    height, width = image.shape[:2]
+    ignored = pieces_mask(pieces, (width, height))
+    result = []
+    for frame in images:
+        if frame.shape[:2] != (height, width):
+            raise ValueError(f"Разные размеры версий кадра {path}")
+        # Белый даёт нулевую глубину краски при любом местном уровне бумаги.
+        masked = frame.copy()
+        masked[ignored] = 255
+        result.append(masked)
+    return tuple(result)
 
 
 def ink_depth(bgr: Array) -> tuple[Array, Array]:

@@ -12,6 +12,9 @@ import numpy as np
 from PIL import Image
 import pytest
 
+from ocr_utils_2._sidecar import file_sha256
+from ocr_utils_2.library_marks import Mark, MarkKind, MarksError, MarksSidecar
+from ocr_utils_2.library_marks.xmp import write_marks
 from ocr_utils_2.spread_marks import Ignore, Layout, Reason, SpreadMark
 from ocr_utils_2.spread_marks.xmp import write_mark
 
@@ -27,9 +30,81 @@ with pytest.MonkeyPatch.context() as paths:
         residual_hybrid,
         residual_page,
         residual_report,
+        scan,
     )
 
 WORD = residual_features.Region((2, 4, 80, 20), 0.6, 0.1, True, 8, 2, 8, 0.28, 0.2)
+
+
+@pytest.fixture
+def stamped_frame(tmp_path: Path) -> Path:
+    """Штамп справа вверху после EXIF, внутри него защищён фрагмент строки."""
+    path = tmp_path / "stamp.jpg"
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", (80, 160), "black").save(path, exif=exif)
+    outer = [(0.6, 0.1), (0.9, 0.1), (0.9, 0.5), (0.6, 0.5)]
+    keep = [(0.7, 0.2), (0.8, 0.2), (0.8, 0.4), (0.7, 0.4)]
+    record = MarksSidecar(
+        source_file=path.name,
+        source_sha256=file_sha256(path),
+        source_size=path.stat().st_size,
+        image_width=160,
+        image_height=80,
+        marks=[Mark(kind=MarkKind.LIBRARY_STAMP, points=outer, comment="печать")],
+        keeps=[Mark(kind=None, points=keep, comment="строка")],
+        pieces=[[outer, keep]],
+    )
+    write_marks(path, record)
+    return path
+
+
+def test_library_ink_excluded_before_ranking(stamped_frame: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    write_mark(stamped_frame, SpreadMark(ignore=Ignore.LEFT, reason=Reason.LIFTED_PAGE))
+    digest = file_sha256(stamped_frame)
+    raw = np.full((160, 80, 3), 35, np.uint8)
+    monkeypatch.setattr(residual_page, "restore_fast", lambda image: (raw, None))
+    monkeypatch.setattr(residual, "fold_line", lambda image: np.array([0, 80]))
+    measured = []
+
+    def observe(before: np.ndarray, after: np.ndarray) -> tuple[float, list[object], list[object], np.ndarray]:
+        measured.append((before, after))
+        return 12, [], [], np.zeros((80, 160))
+
+    monkeypatch.setattr(residual, "both_regions", observe)
+    rows = residual.process((1, stamped_frame, stamped_frame.parent))
+    assert [page.side for page, _ in rows] == ["right"]
+    ((before, after),) = measured
+    assert before.shape == after.shape == (80, 160, 3)
+    assert np.all(before[14, 105] == 255)
+    assert np.all(after[14, 105] == 255)
+    for y, x in [(24, 120), (24, 92), (65, 105)]:
+        assert np.all(before[y, x] == 0)
+        assert np.all(after[y, x] == 35)
+    assert np.all(raw == 35)
+    assert file_sha256(stamped_frame) == digest
+
+
+def test_scan_honours_library_pieces(stamped_frame: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    original = scan.find_glare
+
+    def observe(image: np.ndarray) -> object:
+        assert image.shape == (80, 160, 3)
+        assert np.all(image[14, 105] == 255)
+        assert np.all(image[24, 120] == 0)
+        return original(image)
+
+    monkeypatch.setattr(scan, "find_glare", observe)
+    scan.one(stamped_frame)
+
+
+def test_glare_refuses_invalid_or_stale_library_marks(stamped_frame: Path) -> None:
+    stamped_frame.write_bytes(stamped_frame.read_bytes() + b"changed")
+    with pytest.raises(MarksError, match="stale"):
+        scan.one(stamped_frame)
+    stamped_frame.with_suffix(".library_marks.xmp").write_text("<broken")
+    with pytest.raises(MarksError, match="invalid"):
+        scan.one(stamped_frame)
 
 
 def test_facing_ends_require_an_actual_gap() -> None:

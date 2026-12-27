@@ -12,7 +12,7 @@ import cv2
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ink_glare.detect import find_glare
+from ink_glare.detect import find_glare, without_library_marks
 from ink_glare.restore_fast import keep_heap
 from ocr_utils_2._review import init_worker
 
@@ -22,7 +22,8 @@ def one(path: Path) -> list[object]:
     image = cv2.imread(str(path))
     if image is None:
         raise ValueError(f"Кадр не читается: {path}")
-    found = find_glare(image)
+    (visible,) = without_library_marks(path, image)
+    found = find_glare(visible)
     half = found.score.shape[1] // 2
     row: list[object] = [str(path), round(found.severity(), 2)]
     for side in (slice(None, half), slice(half, None)):
