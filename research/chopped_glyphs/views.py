@@ -110,13 +110,25 @@ def line_sheet(places: Sequence[tuple[Array, Array, Box]], scale: float = 2.2) -
     return numbered(tiles, 100)
 
 
-def letter_sheet(places: Sequence[tuple[Array, Array, Box]], scale: float = 3.5) -> Array:
+def letter_sheet(places: Sequence[tuple[Array, Array, Box]], scale: float = 3.5, width: int = 1500) -> Array:
     """Слова без соседей: сверху исходник с контрастом, снизу после правки."""
     tiles = []
     for before, after, box in places:
         view = grow(box, 4, 8)
         tiles.append(zoom(np.vstack([strong(cut(before, view)), cut(after, view)]), scale))
-    return numbered(tiles)
+    return numbered(tiles, width)
+
+
+def joint_sheet(places: Sequence[tuple[Array, Array, Box]], *, native: bool = False) -> Array:
+    """Сверху слово в строке, снизу отдельно в том же порядке с теми же номерами."""
+    if native:
+        a = line_sheet(places, 1)
+        b = letter_sheet(places, 1, a.shape[1])
+    else:
+        a, b = line_sheet(places), letter_sheet(places)
+    w = max(a.shape[1], b.shape[1])
+    tiles = [cv2.copyMakeBorder(t, 0, 0, 0, w - t.shape[1], cv2.BORDER_CONSTANT, value=(255, 255, 255)) for t in (a, b)]
+    return np.vstack([tiles[0], np.zeros((20, w, 3), np.uint8), tiles[1]])
 
 
 def with_grid(image: Array, step: int = 100) -> Array:

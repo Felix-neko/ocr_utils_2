@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import csv
 from dataclasses import dataclass, field, replace
+import math
 import multiprocessing as mp
 from pathlib import Path
 import sys
@@ -30,7 +31,19 @@ from ink_glare.detect import ink_depth
 from ink_glare.restore_folder import write_jpeg
 
 from chopped_glyphs.apply import Page, open_page, read_words
-from chopped_glyphs.ask import Answer, Effort, Question, ask_all, items, render
+from chopped_glyphs.ask import (
+    CLAUDE,
+    CODEX,
+    Answer,
+    Effort,
+    Question,
+    QuotaStopError,
+    Run,
+    ask_all,
+    credits,
+    items,
+    render,
+)
 from chopped_glyphs.common import Array, safe_output, write_png
 from chopped_glyphs.draw import (
     SNAP,
@@ -44,27 +57,20 @@ from chopped_glyphs.draw import (
     stroke_width,
 )
 from chopped_glyphs.find import SCORE
-from chopped_glyphs.glyphs import INK
 from chopped_glyphs.lines import LINES, SIDE, VARIANTS, WIDE, Variant, anatomy, rows_of
 from chopped_glyphs.sheets import label
 from chopped_glyphs.study import LOST, judge_word, plain
 from chopped_glyphs.views import Box, Window, cut, word_view, zoom
 from ocr_utils_2._review import init_worker
 
-# Лучший промпт каждой модели по настройке на синтетике (README, «Подбор промптов»).
-BEST = {
-    "deepseek": "low_anatomy",
-    "haiku": "must_describe_anatomy",
-    "sonnet": "describe_anatomy",
-    "opus": "hint",
-    "astra": "gaps",
-}
+# Полный скелет остаётся доступен по явному имени старого варианта.
+DEFAULT_VARIANT = {"deepseek": "low_anatomy", **dict.fromkeys((*CODEX, *CLAUDE), "gaps")}
 
 
 def variant_of(name: str) -> Variant:
-    """Настройки запроса: ``sonnet`` — лучший промпт модели, ``sonnet:gaps`` — названный."""
+    """По умолчанию модели подписок достраивают только пропуски."""
     model, _, chosen = name.partition(":")
-    return VARIANTS[chosen or BEST[model]]
+    return VARIANTS[chosen or DEFAULT_VARIANT[model]]
 
 
 # Место буквы по образцу ненадёжно: рамок модели не даём, буквы в слове она ищет сама.
@@ -169,7 +175,7 @@ def tasks_of(page: Page, readings: Sequence[Sequence[str]]) -> list[Task]:
             continue
         text, against = voted
         # Из четырёх прочтений допустимо одно несогласное, из шести — два.
-        disputed = {k for k, n in enumerate(against) if n > len(passes) // 2 - 1}
+        disputed = {k for k, n in enumerate(against) if n > (len(passes) - 1) // 2}
         core = text.strip(MARKS)
         # Цифры, обозначения и имена смыслом не проверить.
         if not core.replace("-", "").isalpha() or len(core) < 2 or not core[1:].islower():
@@ -211,20 +217,84 @@ def tasks_of(page: Page, readings: Sequence[Sequence[str]]) -> list[Task]:
     return out
 
 
-def readings_of(pages: Sequence[Page], work: Path, readers: Sequence[str], judge: str) -> list[list[list[str]]]:
-    """Прочтения слов двумя чтецами; где они не сошлись, ещё два делает третий. Одна модель может читать дважды."""
+def single_pass(row: dict[str, Any]) -> list[str]:
+    """При единственном чтении пропускаем все неуверенные слова, голос не дублируем."""
+    line = passes_of(row)[0]
+    return [line] if row.get("read_line", {}).get("sure") is True and "?" not in line and line else []
 
-    def read(turn: int, model: str, chosen: Sequence[Page]) -> list[list[dict[str, Any]]]:
-        folder = safe_output(work / f"чтение_{turn}_{model}")
+
+def repeat_indices(page: Page, first: Sequence[dict[str, Any]]) -> list[int]:
+    """Повторяем при сомнении чтеца, неполном согласии или слабой опоре на краску."""
+    before, after = ink_depth(page.before)[0], ink_depth(page.after)[0]
+    again = []
+    for k, (word, row) in enumerate(zip(page.words, first, strict=True)):
+        line, letters = passes_of(row)
+        sure = row.get("read_line", {}).get("sure") is True
+        if not sure or not line or line != letters or "?" in line:
+            again.append(k)
+            continue
+        judged = judge_word(page.library, before, after, word.box, line)
+        if not judged or not all(g.accepted for g in judged[1] if g.char.isalpha()):
+            again.append(k)
+    return again
+
+
+def readings_of(
+    pages: Sequence[Page],
+    work: Path,
+    readers: Sequence[str],
+    judge: str,
+    *,
+    run: Run | None = None,
+    size: int = 5,
+    effort: Effort = Effort.OFF,
+    selective: bool = False,
+    reading: str = "vote",
+) -> list[list[list[str]]]:
+    """Один запрос на лист или голосование с дополнительным чтением в спорных местах."""
+
+    def read(turn: int, model: str, chosen: Sequence[Page], *, enlarge: bool = False) -> list[list[dict[str, Any]]]:
+        suffix = "_крупно" if enlarge else ""
+        folder = safe_output(work / f"чтение_{turn}_{model}{suffix}")
         # Кадры по очереди: иначе процессов моделей слишком много. Повтор той же модели — новый вопрос, не из кэша.
         seed = [*readers, judge][:turn].count(model)
-        return [read_words(page, model, folder, seed) if page.words else [] for page in chosen]
+        return [
+            read_words(
+                page,
+                model,
+                folder,
+                seed,
+                run=run,
+                size=size,
+                effort=effort if model != "deepseek" else Effort.OFF,
+                reading="joint" if enlarge else reading,
+            )
+            if page.words
+            else []
+            for page in chosen
+        ]
 
-    with ThreadPoolExecutor(2) as threads:
-        both = list(threads.map(lambda turn: read(turn, readers[turn], pages), range(2)))
-    out = [[passes_of(a) + passes_of(b) for a, b in zip(one, two, strict=True)] for one, two in zip(*both, strict=True)]
-    hard = [[k for k, passes in enumerate(rows) if tied(passes)] for rows in out]
-    print("слов", sum(map(len, out)), "спорных", sum(map(len, hard)), flush=True)
+    first = read(0, readers[0], pages)
+    if reading == "adaptive":
+        # Один ответ на слово. Меняем масштаб только при сомнении или пропуске, не дублируем голоса.
+        missing = [[k for k, row in enumerate(rows) if not single_pass(row)] for rows in first]
+        retry = [replace(p, words=[p.words[k] for k in ks]) for p, ks in zip(pages, missing, strict=True)]
+        for rows, ks, extra in zip(first, missing, read(0, readers[0], retry, enlarge=True), strict=True):
+            for k, reply in zip(ks, extra, strict=True):
+                rows[k] = reply
+    if reading != "vote":
+        return [[single_pass(a) for a in one] for one in first]
+    out = [[passes_of(a) for a in one] for one in first]
+    if selective:
+        needed = [repeat_indices(page, one) for page, one in zip(pages, first, strict=True)]
+    else:
+        needed = [list(range(len(one))) for one in first]
+    again = [replace(page, words=[page.words[k] for k in ks]) for page, ks in zip(pages, needed, strict=True)]
+    for rows, ks, extra in zip(out, needed, read(1, readers[1], again), strict=True):
+        for k, row in zip(ks, extra, strict=True):
+            rows[k] += passes_of(row)
+    hard = [[k for k, passes in enumerate(rows) if len(passes) == 4 and tied(passes)] for rows in out]
+    print("слов", sum(map(len, out)), "повторно", sum(map(len, needed)), "спорных", sum(map(len, hard)), flush=True)
     parts = [replace(page, words=[page.words[k] for k in ks]) for page, ks in zip(pages, hard, strict=True)]
     for rows, ks, extra in zip(out, hard, read(2, judge, parts), strict=True):
         for k, row in zip(ks, extra, strict=True):
@@ -273,7 +343,43 @@ def shape_error(lines: Sequence[Array], sample: Array) -> float:
     return float((apart.min(0).mean() + apart.min(1).mean()) / 2 / size)
 
 
-def question_of(page: Page, task: Task, variant: Variant, k: int, work: Path) -> Question:
+def focused_question(
+    page: Page, task: Task, n: int, box: Box, k: int, work: Path, *, crop: bool, grid: bool = True
+) -> tuple[Task, Question]:
+    """Запрос на одну известную букву. Номер в слове от 1, рамка в координатах кадра, проверена отдельно.
+
+    Возвращает задание для draw_task с тем же окном. При grid=False шкала 0..1000 занимает всю картинку.
+    """
+    if not 1 <= n <= len(task.text) or not task.text[n - 1].isalpha():
+        raise ValueError(f"Слово {task.text!r} не содержит буквы под номером {n}")
+    x, y, w, h = box
+    left, top, width, height = task.box
+    if (
+        page.name != task.page
+        or min(w, h) <= 0
+        or not left <= x + w / 2 < left + width
+        or not top <= y + h / 2 < top + height
+    ):
+        raise ValueError(f"Рамка {box} не соответствует слову {task.text!r} на кадре {page.name}")
+    char = task.text[n - 1]
+    window = window_around([box if crop else task.box])
+    target = replace(task, window=window, letters=[(n - 1, char, box)], skipped="")
+    caption = char if crop else task.text
+    variant = VARIANTS["gaps"] if grid else replace(VARIANTS["gaps"], grid=0)
+    question = question_of(page, target, variant, k, work, target_text=caption)
+    return target, question
+
+
+def question_of(
+    page: Page,
+    task: Task,
+    variant: Variant,
+    k: int,
+    work: Path,
+    *,
+    target_text: str | None = None,
+    reference: bool = True,
+) -> Question:
     """Увеличенное слово с сеткой и рамками; в тексте — какую букву получить в каждой рамке."""
     glyphs = []
     for n, (_, char, (x, y, w, h)) in enumerate(task.letters, 1):
@@ -283,15 +389,18 @@ def question_of(page: Page, task: Task, variant: Variant, k: int, work: Path) ->
     frames = [(n, box) for n, (_, _, box) in enumerate(task.letters, 1)]
     path = safe_output(work / "линии") / f"{page.name}_{variant.name}_{k}.png"
     picture = word_view(page.after, task.window, frames, variant.grid)
-    chars = dict.fromkeys(g[1] for g in task.letters) if task.letters else dict.fromkeys(task.text.lower())
-    samples = {c: s for c in chars if c.isalpha() and (s := sample_of(page, c, task.box)) is not None}
+    # Без сетки промпт задаёт координаты от краёв картинки. Любая полоса сверху сместит все точки по y.
+    samples = {}
+    if variant.grid and reference:
+        chars = dict.fromkeys(g[1] for g in task.letters) if task.letters else dict.fromkeys(task.text.lower())
+        samples = {c: s for c in chars if c.isalpha() and (s := sample_of(page, c, task.box)) is not None}
     if samples:
         picture = np.vstack([strip_of(list(samples.values()), picture.shape[1]), picture])
     write_png(path, picture)
     word = task.text[task.letters[0][0] : task.letters[-1][0] + 1] if task.letters else task.text
     prompt = render(
         "lines",
-        word=word,
+        word=word if target_text is None else target_text,
         grid=bool(variant.grid),
         glyphs=glyphs,
         anatomy=variant.anatomy,
@@ -299,15 +408,16 @@ def question_of(page: Page, task: Task, variant: Variant, k: int, work: Path) ->
         example=False,
         may_refuse=variant.may_refuse,
         review=False,
-        choose=True,
+        choose=target_text is None,
         reference=" ".join(samples),
         gaps=variant.gaps,
+        main_only=variant.main_only,
         previous="[]",
     )
     fields: dict[str, Any] = {"n": {"type": "integer"}, "refuse": {"type": "boolean"}, "lines": LINES}
     if variant.describe:
         fields = {"n": fields["n"], "seen": {"type": "string"}, **fields}
-    return Question(path, prompt, items(fields), "eko:pen")
+    return Question(path, prompt, items(fields), f"{page.name}:pen:{k}")
 
 
 def support(lines: Sequence[Array], seen: Array, width: float, box: Box) -> tuple[float, float]:
@@ -332,9 +442,9 @@ def expected(task: Task, n: int, box: Box, left: int) -> bool:
 def fill(line: Array, depth: Array) -> Array:
     """Добавка у разрывов: серое рядом закрашивается, целые штрихи не утолщаются, край круче прежнего полутонового."""
     near = cv2.dilate((keep_real(line, depth) > 0.3).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
-    # Под линией бывает и серая краска вдали от разрыва: она темнеет, но шире не становится.
+    # Модель иногда продлевает линию вдоль уцелевшего штриха. За пределами стыка оставляем его как был.
     sharp = np.clip((line - 0.25) / 0.5, 0, 1)
-    return np.where(near | (depth > INK), sharp, 0) if near.any() else np.zeros_like(line)
+    return np.where(near, sharp, 0)
 
 
 def join_ends(lines: Sequence[Sequence[tuple[float, float]]], seen: Array) -> list[Array]:
@@ -401,6 +511,9 @@ def draw_task(
         part = np.s_[max(y - SPILL, 0) : y + h + SPILL, max(x - SPILL, 0) : x + w + SPILL]
         blank = np.zeros_like(depth)
         own[part] = fill(line_layer(pulled, depth.shape, width, blank), depth)[part]
+        if not (own > 0.02).any():
+            drawn.refused.append(f"{char}: нет добавки в разрыве")
+            continue
         layer = np.maximum(layer, own)
         drawn.done += char
         sample = sample_of(page, char, task.box)
@@ -442,13 +555,18 @@ def sheets(page: Page, tasks: Sequence[Task], done: dict[str, tuple[Array, list[
     rows = []
     for k, task in enumerate(tasks):
         w = task.window
-        box = (w.x + w.w // 2 - wide // 2, w.y + w.h // 2 - high // 2, wide, high)
+        # У слова без рамок целевая буква может оказаться на самом краю окна.
+        width, height = max(wide, w.w), max(high, w.h)
+        box = (w.x - (width - w.w) // 2, w.y - (height - w.h) // 2, width, height)
         tiles = [zoom(cut(page.before, box), scale), zoom(cut(page.after, box), scale)]
         for image, results in done.values():
             tiles += [
                 with_lines(page.after, box, [line for r in results for line in r.lines], scale),
                 zoom(cut(image, box), scale),
             ]
+        if width > wide:
+            size = (wide * scale, max(1, round(height * scale * wide / width)))
+            tiles = [cv2.resize(t, size, interpolation=cv2.INTER_AREA) for t in tiles]
         tiles = [cv2.copyMakeBorder(t, 0, 0, 0, 6, cv2.BORDER_CONSTANT, value=(255, 255, 255)) for t in tiles]
         body = np.hstack(tiles)
         head = np.full((30, body.shape[1], 3), 255, np.uint8)
@@ -472,18 +590,101 @@ def drawer(name: str, task: Task) -> str:
     return second if second and not task.letters else first
 
 
+def validate(models: str, readers: Sequence[str], judge: str, reading: str = "vote") -> None:
+    """Проверяем все имена перед первым запросом, включая запасные варианты."""
+    if reading not in ("line", "joint", "vote", "adaptive"):
+        raise ValueError(f"Неизвестный режим чтения: {reading}")
+    if reading != "vote" and len(readers) != 1:
+        raise ValueError("Для режима без голосования укажите одного чтеца")
+    if reading == "vote" and len(readers) != 2:
+        raise ValueError("Нужно два чтеца, например terra,astra")
+    for model in (*readers, judge):
+        if model not in DEFAULT_VARIANT:
+            raise ValueError(f"Неизвестная модель чтения: {model}")
+    for pair in models.split(","):
+        parts = pair.split("+")
+        if len(parts) > 2:
+            raise ValueError(f"Ожидалась модель или пара: {pair}")
+        for spec in parts:
+            model, sep, variant = spec.partition(":")
+            if model not in DEFAULT_VARIANT or (sep and variant not in VARIANTS):
+                raise ValueError(f"Неизвестная модель или вариант: {spec}")
+
+
+def estimate_page(count: int, size: int, readers: Sequence[str], models: str, reading: str = "vote") -> str:
+    """Грубая оценка без кэша, по журналу 0661. Судья и доля повторов заранее неизвестны."""
+    sheets_count = (2 if reading == "vote" else 1) * math.ceil(count / size)
+    windows = round(39 * count / 154)
+    message = f"слов {count}, на чтеца {sheets_count} запросов, ориентир для линий {windows} окон"
+    if reading == "adaptive":
+        message += f", повторное чтение крупно ≈{math.ceil(round(count * 7 / 118) / size)} листов"
+    if all(m in CODEX for m in readers) and all(
+        part.split(":")[0] in CODEX for pair in models.split(",") for part in pair.split("+")
+    ):
+
+        def cost(model: str, draw: bool) -> float:
+            # Ровно те же счётчики, что в codex.md, включая попадания в кэш провайдера.
+            if draw and model == "sol":
+                stats = (1688396, 1338814, 41239, 39)
+            elif draw:
+                stats = (818787, 327636, 30935, 39)
+            elif model == "sol" and reading == "adaptive":
+                # На 118 словах 24 листа 1:1 и два повторных с увеличением, в расчёте на 24 исходных.
+                stats = (336813 + 34432, 254976 + 21248, 3539 + 811, 24)
+            elif model == "sol" and reading == "joint":
+                stats = (620551, 329344, 2931, 31)
+            elif model == "sol" and reading == "line":
+                stats = (515236, 286848, 3470, 31)
+            else:
+                stats = (1796838, 102912, 13633, 126)
+            inputs, hits, outputs, calls = stats
+            usage = dict(input_tokens=inputs, cached_input_tokens=hits, output_tokens=outputs)
+            return credits(model, usage) / calls
+
+        amount = sheets_count * sum(cost(m, False) for m in readers)
+        for pair in models.split(","):
+            rates = [cost(spec.split(":")[0], True) for spec in pair.split("+")]
+            amount += windows * (rates[0] * 28 + rates[-1] * 11) / 39
+        message += f", ≈{amount:.1f} кредитов Standard без судьи и повторных попыток"
+    return message
+
+
 def main(
-    source: Path, done: Path, target: Path, models: str, readers: Sequence[str], judge: str, names: Sequence[str]
+    source: Path,
+    done: Path,
+    target: Path,
+    models: str,
+    readers: Sequence[str],
+    judge: str,
+    names: Sequence[str],
+    *,
+    run: Run | None = None,
+    size: int = 5,
+    effort: Effort = Effort.OFF,
+    draw_effort: Effort | None = None,
+    selective: bool = False,
+    reading: str = "vote",
+    estimate: bool = False,
 ) -> None:
     """Дорисовывает кадры ``names``: ``source`` — исходники, ``done`` — они же после ``zones5``."""
-    if len(readers) != 2:
-        raise ValueError("Чтецов должно быть двое, можно одну модель дважды: astra,astra")
+    validate(models, readers, judge, reading)
+    if not names or len(set(names)) != len(names) or any(Path(n).name != n or not n for n in names):
+        raise ValueError("Нужны уникальные имена кадров без пути")
+    if target.resolve().is_relative_to(source.resolve()) or target.resolve().is_relative_to(done.resolve()):
+        raise ValueError("Папка выхода должна быть вне входных папок")
     out = safe_output(target)
+    run = run or Run(log=out / "расход.jsonl")
     work = safe_output(out / ".работа")
     many = len(names)
     with ProcessPoolExecutor(8, mp_context=mp.get_context("forkserver"), initializer=init_worker) as pool:
         pages = list(pool.map(open_page, names, [source] * many, [done] * many, [work] * many))
-        readings = readings_of(pages, work, readers, judge)
+        if estimate:
+            for page in pages:
+                print(page.name, estimate_page(len(page.words), size, readers, models, reading))
+            return
+        readings = readings_of(
+            pages, work, readers, judge, run=run, size=size, effort=effort, selective=selective, reading=reading
+        )
         ready = list(zip(pages, pool.map(tasks_of, pages, readings), strict=True))
     wanted = [m for m in models.split(",") if m]
     print(
@@ -506,9 +707,11 @@ def main(
         found: dict[int, Answer] = {}
         for single in name.split("+"):
             mine = asked[name, single]
-            effort = variant_of(single).effort
-            tokens = 16000 if effort is not Effort.OFF else 8000
-            replies = ask_all([q for _, q in mine], single.partition(":")[0], 0, effort, tokens) if mine else []
+            level = draw_effort if draw_effort is not None else effort
+            if level is Effort.OFF or single.partition(":")[0] == "deepseek":
+                level = variant_of(single).effort
+            tokens = 16000 if level is not Effort.OFF else 8000
+            replies = ask_all([q for _, q in mine], single.partition(":")[0], 0, level, tokens, run=run) if mine else []
             found |= dict(zip([at for at, _ in mine], replies, strict=True))
         return [found[at] for at in range(len(flat))]
 
@@ -551,7 +754,8 @@ def main(
                     ]
                 )
                 letters, refused = letters + len(got.done), refused + len(got.refused)
-        print(f"{model}: дорисовано букв {letters}, отклонено {refused}, ${usd:.2f}", flush=True)
+        price = f", ${usd:.2f}" if usd else ""
+        print(f"{model}: дорисовано букв {letters}, отклонено {refused}{price}", flush=True)
     folder = safe_output(out / "сравнение")
     for page, tasks in ready:
         for k, sheet in enumerate(sheets(page, tasks, results[page.name]), 1):
@@ -562,21 +766,108 @@ def main(
         writer.writerows(listed)
 
 
+def resolve_effort(level: str) -> Effort:
+    """Историческое имя off означает штатный уровень CLI, для Codex это medium."""
+    return Effort.OFF if level == "medium" else Effort(level)
+
+
 def parse_args(arguments: Sequence[str]) -> argparse.Namespace:
     """Ключи командной строки."""
     parser = argparse.ArgumentParser(description="Дорисовка изрубленных букв линиями модели")
     parser.add_argument("--before", type=Path, required=True, help="папка исходных кадров, только чтение")
     parser.add_argument("--after", type=Path, required=True, help="те же кадры после zones5: ВЫХОД/результат")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--models", default="astra:gaps", help="кто рисует: astra:gaps, sonnet:gaps+opus:gaps, ...")
-    parser.add_argument("--readers", default="astra,astra", help="два чтеца через запятую")
-    parser.add_argument("--judge", default="astra", help="третье чтение спорных слов")
+    parser.add_argument(
+        "--profile",
+        choices=["astra", "economy", "sol"],
+        default="astra",
+        help="полная Astra, чтение Sol и линии Astra или только Sol",
+    )
+    parser.add_argument("--models", help="кто рисует: astra:gaps, terra:gaps+astra:gaps, ...")
+    parser.add_argument(
+        "--reading",
+        choices=["vote", "line", "joint", "adaptive"],
+        help="голосование, строки, строки и вырезки или 1:1 и увеличение сомнительных слов",
+    )
+    parser.add_argument("--readers", help="для vote два чтеца через запятую, для остальных режимов один")
+    parser.add_argument("--judge", help="третье чтение спорных слов")
+    levels = ["low", "medium", "high"]
+    parser.add_argument("--effort", choices=levels, default="medium", help="усилие Codex и Claude (medium = штатное)")
+    parser.add_argument("--read-effort", choices=levels, help="заменить усилие для чтения и суда")
+    parser.add_argument("--draw-effort", choices=levels, help="заменить усилие для линий")
+    parser.add_argument("--sheet-size", type=int, choices=[1, 2, 3, 5, 10, 15], default=5, help="слов на лист чтения")
+    parser.add_argument(
+        "--selective", action=argparse.BooleanOptionalAction, help="повторять только сомнительные места"
+    )
+    parser.add_argument("--compact", action="store_true", help="отключить поиск и оболочку во вложенном Codex")
+    parser.add_argument("--workers", type=int, default=8, choices=range(1, 9), help="запросов между проверками лимита")
+    parser.add_argument("--codex-week", type=float, default=10, help="минимальный остаток недели Codex в процентах")
+    parser.add_argument("--claude-week", type=float, default=10, help="минимальный остаток недели Claude")
+    parser.add_argument("--claude-session", type=float, default=10, help="минимальный остаток пятичасового окна Claude")
+    parser.add_argument("--reference", type=Path, help="листам из старой .работа разрешить различие округления OpenCV")
+    parser.add_argument("--offline", action="store_true", help="только сохранённые ответы Codex и Claude")
+    parser.add_argument("--estimate", action="store_true", help="оценить объём без обращения к моделям")
     parser.add_argument("frames", nargs="+", help="имена кадров без расширения")
-    return parser.parse_args(arguments)
+    args = parser.parse_args(arguments)
+    economy = args.profile == "economy"
+    sol = args.profile == "sol"
+    if args.reading is None:
+        args.reading = "joint" if sol else "vote"
+    if args.readers is None:
+        first = "sol" if economy or sol else "astra"
+        args.readers = f"{first},{first}" if args.reading == "vote" else first
+    if args.reading != "vote":
+        if args.selective or args.judge:
+            parser.error("--selective и --judge применимы только при голосовании")
+        args.selective = False
+    if args.selective is None:
+        args.selective = economy
+    if args.judge is None:
+        args.judge = "sol" if sol else "astra"
+    if args.models is None:
+        args.models = "sol:gaps" if sol else "astra:gaps"
+    try:
+        validate(args.models, args.readers.split(","), args.judge, args.reading)
+    except ValueError as exc:
+        parser.error(str(exc))
+    args.read_effort = resolve_effort(args.read_effort or args.effort)
+    args.draw_effort = resolve_effort(args.draw_effort or args.effort)
+    return args
 
 
 if __name__ == "__main__":
+    # Один поток даёт воспроизводимые PNG при интерполяции, вплоть до ключей кэша.
     init_worker()
-    cv2.setNumThreads(4)
     given = parse_args(sys.argv[1:])
-    main(given.before, given.after, given.out, given.models, given.readers.split(","), given.judge, given.frames)
+    options = Run(
+        given.out / "расход.jsonl",
+        offline=given.offline,
+        compact=given.compact,
+        codex_week=given.codex_week,
+        claude_week=given.claude_week,
+        claude_session=given.claude_session,
+        workers=given.workers,
+        reference=given.reference,
+    )
+    try:
+        main(
+            given.before,
+            given.after,
+            given.out,
+            given.models,
+            given.readers.split(","),
+            given.judge,
+            given.frames,
+            run=options,
+            size=given.sheet_size,
+            effort=given.read_effort,
+            draw_effort=given.draw_effort,
+            selective=given.selective,
+            reading=given.reading,
+            estimate=given.estimate,
+        )
+        options.finish()
+    except QuotaStopError as exc:
+        options.finish(stopped=True)
+        print(f"{exc}. Ответы сохранены, продолжите той же командой.", file=sys.stderr)
+        sys.exit(3)

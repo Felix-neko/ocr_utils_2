@@ -1,4 +1,4 @@
-The picture shows {{ count }} numbered places of a scanned Russian book page damaged by lamp glare. Each place is shown as three strips of the same area: the original photo, the same photo with contrast raised, and the photo after ink restoration. The word to read is inside the red frame; the words around it are given as context.
+The picture shows {{ count }} numbered places of a scanned Russian book page damaged by lamp glare. Each place is shown as three strips of the same area: the original photo, the same photo with contrast raised, and the photo after ink restoration. The word to read is inside the red frame; the words around it are given as context.{% if joint|default(false) %} Below the context strips are enlarged crops without context. Match the red numbers across the two sections. Check the surviving strokes in both views and give one answer per number.{% endif %}
 
 For every place return:
 - "n": the number of the place.

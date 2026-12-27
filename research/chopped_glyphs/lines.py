@@ -60,6 +60,7 @@ class Variant:
     may_refuse: bool = True
     # Только недостающие куски штрихов, а не весь скелет буквы.
     gaps: bool = False
+    main_only: bool = False
 
 
 VARIANTS = {
@@ -96,6 +97,8 @@ VARIANTS = {
         Variant("describe_example", describe=True, example=True),
         Variant("describe_all", describe=True, anatomy=True, example=True, side=700),
         Variant("gaps", describe=True, anatomy=True, gaps=True),
+        Variant("strokes", describe=True, anatomy=True, gaps=True, main_only=True),
+        Variant("strokes_brief", anatomy=True, gaps=True, main_only=True),
         Variant("describe_review", describe=True, review=True),
         Variant("hint_review", review=True),
         Variant("hint_anatomy_review", anatomy=True, review=True),
@@ -218,6 +221,7 @@ def _question(part: str, group: list[Target], variant: Variant, k: int, previous
         choose=False,
         reference="",
         gaps=variant.gaps,
+        main_only=variant.main_only,
         previous=json.dumps(previous or [], ensure_ascii=False),
     )
     fields: dict[str, Any] = {"n": {"type": "integer"}, "refuse": {"type": "boolean"}, "lines": LINES}
@@ -226,17 +230,61 @@ def _question(part: str, group: list[Target], variant: Variant, k: int, previous
     return Question(path, prompt, items(fields), f"{part}:lines:{variant.name}", variant.image_first)
 
 
+def rounded(points: Sequence[Sequence[float]], steps: int = 6, corner: float = 75) -> list[list[float]]:
+    """Плавная кривая через редкие точки ломаной (Катмулл — Ром); повороты круче ``corner`` градусов остаются углами."""
+    if not len(points):
+        return []
+    p = np.asarray(points, float)
+    p = p[np.r_[True, np.any(np.diff(p, axis=0) != 0, axis=1)]]
+    if len(p) < 3:
+        return p.tolist()
+    way = np.diff(p, axis=0)
+    size = np.hypot(way[:, 0], way[:, 1])
+    unit = way / size[:, None]
+    turn = np.degrees(np.arccos(np.clip((unit[:-1] * unit[1:]).sum(1), -1, 1)))
+    slope = np.zeros_like(p)
+    slope[1:-1] = unit[:-1] + unit[1:]
+    slope[1:-1] /= np.maximum(np.hypot(slope[1:-1, 0], slope[1:-1, 1]), 1e-6)[:, None]
+    smooth = np.r_[False, turn < corner, False]
+    t = np.arange(steps)[:, None] / steps
+    out: list[list[float]] = []
+    for k in range(len(way)):
+        # У конца и угла касательная такая, чтобы дуга к соседней точке шла без перегиба.
+        first, last = slope[k], slope[k + 1]
+        if not smooth[k] and not smooth[k + 1]:
+            first = last = unit[k]
+        elif not smooth[k]:
+            first = 2 * (unit[k] @ last) * unit[k] - last
+        elif not smooth[k + 1]:
+            last = 2 * (unit[k] @ first) * unit[k] - first
+        a, b = first * size[k], last * size[k]
+        curve = (2 * t**3 - 3 * t**2 + 1) * p[k] + (t**3 - 2 * t**2 + t) * a
+        curve = curve + (3 * t**2 - 2 * t**3) * p[k + 1] + (t**3 - t**2) * b
+        out += curve.tolist()
+    return [*out, p[-1].tolist()]
+
+
 def rows_of(data: dict[str, Any]) -> list[dict[str, Any]]:
-    """Годные строки ответа: испорченные точки отбрасываются."""
+    """Испорченную линию отбрасываем целиком, иначе можно соединить несмежные точки."""
     out = []
     for row in data.get("items", []):
-        if not isinstance(row, dict) or not isinstance(row.get("n"), int):
+        if not isinstance(row, dict) or type(row.get("n")) is not int:
             continue
         lines = []
-        for line in row.get("lines") or []:
-            points = [p for p in line if isinstance(p, list) and len(p) == 2] if isinstance(line, list) else []
-            if len(points) > 1:
-                lines.append([[float(p[0]), float(p[1])] for p in points])
+        raw = row.get("lines", [])
+        for line in raw if isinstance(raw, list) else []:
+            if not isinstance(line, list) or len(line) < 2:
+                continue
+            if not all(
+                isinstance(p, list)
+                and len(p) == 2
+                and all(isinstance(v, int | float) and not isinstance(v, bool) and 0 <= v <= 1000 for v in p)
+                for p in line
+            ):
+                continue
+            curve = rounded(line)
+            if len(curve) > 1:
+                lines.append(curve)
         out.append({"n": row["n"], "refuse": bool(row.get("refuse")), "lines": lines})
     return out
 

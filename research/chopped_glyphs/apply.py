@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 import csv
 from dataclasses import dataclass
+from functools import partial
 import hashlib
 from pathlib import Path
 import sys
@@ -25,14 +26,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ink_glare.detect import ink_depth
 from ink_glare.restore_folder import write_jpeg
 
-from chopped_glyphs.ask import Question, ask_all, render
+from chopped_glyphs.ask import Effort, Question, Run, ask_all, render
 from chopped_glyphs.common import EKO, EKO_DONE, OUT, Array, read, safe_output, write_png
 from chopped_glyphs.draw import donor_layer, ink_colour, paint
 from chopped_glyphs.find import SCORE, Word, find_words
 from chopped_glyphs.glyphs import Library, letters_of
 from chopped_glyphs.score import accepted_word
 from chopped_glyphs.study import LOST, READ_LETTERS, READ_LINE, READ_PER_SHEET, judge_word, plain
-from chopped_glyphs.views import cut, letter_sheet, line_sheet, zoom
+from chopped_glyphs.views import cut, joint_sheet, letter_sheet, line_sheet, zoom
 from ocr_utils_2._review import init_worker
 
 # В слове, где есть изрубленная буква, у остальных букв закрывается и такой разрыв, px.
@@ -62,19 +63,42 @@ def open_page(name: str, source: Path = EKO, done: Path = EKO_DONE, work: Path |
     return Page(name, before, after, words, letters_of(after, cache))
 
 
-def read_words(page: Page, model: str, work: Path, seed: int = 0) -> list[dict[str, Any]]:
-    """Два независимых чтения каждого слова."""
+def read_words(
+    page: Page,
+    model: str,
+    work: Path,
+    seed: int = 0,
+    *,
+    run: Run | None = None,
+    size: int = READ_PER_SHEET,
+    effort: Effort = Effort.OFF,
+    reading: str = "vote",
+) -> list[dict[str, Any]]:
+    """Один запрос на лист или независимые чтения по строке и отдельным буквам."""
     rows: list[dict[str, Any]] = [{} for _ in page.words]
-    groups = [range(k, min(k + READ_PER_SHEET, len(rows))) for k in range(0, len(rows), READ_PER_SHEET)]
-    for prompt, schema, sheet in (("read_line", READ_LINE, line_sheet), ("read_letters", READ_LETTERS, letter_sheet)):
+    groups = [range(k, min(k + size, len(rows))) for k in range(0, len(rows), size)]
+    joint = reading in ("joint", "adaptive")
+    first_sheet = partial(joint_sheet, native=reading == "adaptive") if joint else line_sheet
+    steps = [("read_line", READ_LINE, first_sheet)]
+    if reading == "vote":
+        steps.append(("read_letters", READ_LETTERS, letter_sheet))
+    for prompt, schema, sheet in steps:
         questions = []
         for k, group in enumerate(groups):
             path = work / f"{page.name}_{prompt}_{k}.png"
-            write_png(path, sheet([(page.before, page.after, page.words[i].box) for i in group]))
-            questions.append(Question(path, render(prompt, count=len(group)), schema, f"eko:{model}"))
-        for group, reply in zip(groups, ask_all(questions, model, seed), strict=True):
+            places = [(page.before, page.after, page.words[i].box) for i in group]
+            write_png(path, sheet(places))
+            questions.append(
+                Question(
+                    path,
+                    render(prompt, count=len(group), joint=joint),
+                    schema,
+                    f"{page.name}:{prompt}:{seed}",
+                )
+            )
+        for group, reply in zip(groups, ask_all(questions, model, seed, effort, run=run), strict=True):
             for row in reply.data.get("items", []):
-                if isinstance(row, dict) and isinstance(row.get("n"), int) and 1 <= row["n"] <= len(group):
+                if isinstance(row, dict) and type(row.get("n")) is int and 1 <= row["n"] <= len(group):
                     rows[group[row["n"] - 1]][prompt] = row
     return rows
 
