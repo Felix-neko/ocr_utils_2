@@ -9,7 +9,8 @@
     guard   перед shell-командой / правкой файла: блокирует запрещённое (pip install, правка uv.lock, ...)
     format  после правки файла: ``ruff check --fix`` + ``ruff format`` по изменённым Python-файлам
     check   когда агент завершает ход: ruff + mypy + pytest, ошибки возвращаются агенту; если всё зелёное —
-            напоминание обновить docs/status.md, когда запись в research/ новее него
+            напоминание обновить docs/status.md, когда запись в research/ новее него, и сверить docs/backlog.md;
+            выполненные задачи (`[x]`) удаляются из docs/backlog.md в любом случае
 """
 
 from __future__ import annotations
@@ -26,11 +27,13 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from typing import Any, Literal
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ("claude", "codex", "cursor", "antigravity", "opencode")
 MAX_FEEDBACK_CHARS = 6000
+BACKLOG_REMINDER_SECONDS = 3600
 
 YANDEX_ROOT = Path("/mnt/dump3/yandex_disk_linux_baby_zergling")
 MARKUP_ROOT = Path.home() / "Projects" / "mts_markup"
@@ -938,13 +941,45 @@ def status_reminder() -> str | None:
     )
 
 
+def prune_backlog() -> None:
+    """Удалить из docs/backlog.md задачи, отмеченные выполненными."""
+    script = PROJECT_ROOT / "scripts" / "git_hooks" / "backlog.py"
+    result = _run([sys.executable, str(script), "prune"], timeout=30)
+    if result.returncode != 0:
+        print(f"docs/backlog.md не очищен: {result.stderr.strip()}", file=sys.stderr)
+
+
+def backlog_reminder() -> str | None:
+    """Попросить сверить docs/backlog.md, если есть работа новее него; не чаще раза в час, чтобы не мешать."""
+    backlog = PROJECT_ROOT / "docs" / "backlog.md"
+    areas = ["research", "src", "scripts", ".agents"]
+    git = _run(["git", "status", "--porcelain", "-z", "--untracked-files=all", "--", *areas], timeout=30)
+    if git.returncode != 0 or not backlog.is_file():
+        return None
+    stamp = _stamp_file().with_name("agent_hooks_last_backlog_reminder")
+    reminded = stamp.stat().st_mtime if stamp.is_file() else 0.0
+    if time.time() - reminded < BACKLOG_REMINDER_SECONDS:
+        return None
+    seen = max(reminded, backlog.stat().st_mtime)
+    changed = [PROJECT_ROOT / entry[3:] for entry in git.stdout.split("\0")]
+    if not any(file.is_file() and file.stat().st_mtime > seen for file in changed):
+        return None
+    stamp.touch()
+    return (
+        "После последней правки docs/backlog.md менялись файлы проекта. Сверьте список (навык `backlog`): сделанное и "
+        "проверенное в этой сессии отметьте `[x]`, хук удалит строку; недоделанное допишите в свою тематику. "
+        "Чужие задачи не трогайте. Если менять нечего, ничего не правьте и так и скажите."
+    )
+
+
 def cmd_check(agent: str, payload: dict[str, Any]) -> int:
+    prune_backlog()  # до выхода по stop_hook_active: иначе отмеченное после напоминания осталось бы в файле
     # Не зацикливаться: дать агенту один дополнительный круг на исправления, потом отпустить.
     if payload.get("stop_hook_active") or payload.get("continuationActive"):
         return 0
     if agent == "cursor" and (payload.get("status") not in (None, "completed") or payload.get("loop_count", 0) >= 1):
         return 0
-    report = run_checks() or status_reminder()
+    report = run_checks() or status_reminder() or backlog_reminder()
     if report is None:
         return 0
     if agent == "cursor":

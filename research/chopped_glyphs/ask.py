@@ -1,4 +1,4 @@
-"""Вопросы моделям: DeepSeek Flash через API, Claude через ``claude -p``, Codex через ``codex exec``.
+"""Вопросы моделям: DeepSeek Flash (API), Claude (``claude -p``), Codex (``codex exec``), Gemini (``agy -p``).
 
 Ответы кэшируются, расход — в журнал."""
 
@@ -44,6 +44,7 @@ MAX_USD = 8.0
 RESERVE = 10
 CLAUDE = ("opus", "sonnet", "haiku")
 CODEX = {"astra": "gpt-6.3-astra", "sol": "gpt-6.2-sol", "terra": "gpt-6.1-terra", "luna": "gpt-6-luna"}
+AGY = {"neon": "gemini-4-neon", "helium": "gemini-helium"}
 PROMPTS = Path(__file__).with_name("prompts")
 JOURNAL = OUT / "journal.jsonl"
 SYSTEM = "You examine pictures of printed text precisely and answer with the required JSON."
@@ -93,6 +94,21 @@ def token_parts(usage: dict[str, int]) -> tuple[int, int, int, int]:
     return usage["input_tokens"] - hit, hit, reasoning, usage["output_tokens"] - reasoning
 
 
+def agy_token_parts(usage: dict[str, int]) -> tuple[int, int, int, int]:
+    """Токены Antigravity: вход, чтение кэша, рассуждения, выход."""
+    return (
+        usage.get("input_tokens", 0),
+        usage.get("cache_read_tokens", 0),
+        usage.get("thinking_tokens", 0),
+        usage.get("output_tokens", 0),
+    )
+
+
+def _read_engine_quota(engine: str) -> list[Any]:
+    """Читает окна лимита движка; для ``agy`` берёт только группу моделей Gemini."""
+    return read_quota(engine, group="Gemini") if engine == "agy" else read_quota(engine)
+
+
 @dataclass
 class Run:
     """Общие для всех чтецов и рисовальщиков одного запуска нижние границы остатка в процентах."""
@@ -103,6 +119,8 @@ class Run:
     codex_week: float = RESERVE
     claude_week: float = RESERVE
     claude_session: float = RESERVE
+    agy_week: float = RESERVE
+    agy_session: float = RESERVE
     workers: int = 8
     reference: Path | None = None
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -113,7 +131,7 @@ class Run:
         """Последний снимок и сводка. При остановке используем уже записанный остаток."""
         if not stopped:
             for engine in sorted(self.engines):
-                self.record(engine=engine, quota=[vars(w) for w in read_quota(engine)], final=True)
+                self.record(engine=engine, quota=[vars(w) for w in _read_engine_quota(engine)], final=True)
         if self.log is None or not self.log.exists():
             return
         with self.log.open(encoding="utf-8") as fh:
@@ -142,6 +160,19 @@ class Run:
                             f"  {title}, токены: вход {fresh}, кэш {hit}, рассуждения {reasoning}, прочий выход {rest}",
                             flush=True,
                         )
+            if label.partition(":")[0] in AGY:
+                for drawing, title in ((False, "чтение"), (True, "линии")):
+                    parts = [
+                        agy_token_parts(r["usage"])
+                        for r in spent
+                        if r.get("usage") and (":pen:" in r["tag"] or ":lines:" in r["tag"]) == drawing
+                    ]
+                    if parts:
+                        fresh, hit, reasoning, output = (sum(column) for column in zip(*parts, strict=True))
+                        print(
+                            f"  {title}, токены: вход {fresh}, кэш {hit}, рассуждения {reasoning}, выход {output}",
+                            flush=True,
+                        )
         for engine in sorted(self.engines):
             snapshots = [r["quota"] for r in rows if r.get("engine") == engine]
             if snapshots:
@@ -154,7 +185,8 @@ class Run:
 
     def __post_init__(self) -> None:
         if not 1 <= self.workers <= 8 or not all(
-            RESERVE <= n <= 100 for n in (self.codex_week, self.claude_week, self.claude_session)
+            RESERVE <= n <= 100
+            for n in (self.codex_week, self.claude_week, self.claude_session, self.agy_week, self.agy_session)
         ):
             raise ValueError("Нужно от 1 до 8 процессов и остатки от 10 до 100 %")
 
@@ -181,14 +213,17 @@ class Run:
         """Не начинать новую волну запросов при достижении границы в любом окне."""
         if self.offline:
             raise QuotaStopError(f"{engine}: нет ответа в кэше, сетевые запросы запрещены")
-        windows = read_quota(engine)
+        windows = _read_engine_quota(engine)
         self.engines.add(engine)
         self.record(engine=engine, quota=[vars(w) for w in windows])
-        limits = {"weekly": self.codex_week if engine == "codex" else self.claude_week}
-        if engine == "claude":
-            limits["5h"] = self.claude_session
+        if engine == "codex":
+            limits = {"weekly": self.codex_week}
+        elif engine == "agy":
+            limits = {"weekly": self.agy_week, "5h": self.agy_session}
+        else:
+            limits = {"weekly": self.claude_week, "5h": self.claude_session}
         for kind, floor in limits.items():
-            if (floor > RESERVE or engine == "claude") and not any(w.window == kind for w in windows):
+            if (floor > RESERVE or engine in ("claude", "agy")) and not any(w.window == kind for w in windows):
                 raise QuotaStopError(f"{engine}: нет данных для окна {kind}")
         for w in windows:
             if w.left <= limits.get(w.window, RESERVE):
@@ -208,9 +243,10 @@ def items(properties: dict[str, Any]) -> dict[str, Any]:
     return {"type": "object", "properties": {"items": {"type": "array", "items": entry}}, "required": ["items"]}
 
 
-def journal(row: dict[str, Any], path: Path = JOURNAL) -> None:
+def journal(row: dict[str, Any], path: Path | None = None) -> None:
     """Строка расхода."""
-    with _LOCK, path.open("a", encoding="utf-8") as fh:
+    target = JOURNAL if path is None else path
+    with _LOCK, target.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps({"time": round(time.time()), **row}, ensure_ascii=False) + "\n")
 
 
@@ -287,10 +323,87 @@ def closed(schema: Any) -> Any:
 
 def label_of(model: str, effort: Effort, compact: bool) -> str:
     """Не смешивать ответы с разным усилием и набором инструментов."""
-    if model in CODEX:
+    if model in CODEX or model in AGY:
         level = "medium" if effort is Effort.OFF else effort.value
         return f"{model}:{level}" + (":compact" if compact else "")
     return model if effort is Effort.OFF else f"{model}:{effort.value}"
+
+
+def ask_agy(
+    question: Question, model: str, seed: int = 0, effort: Effort = Effort.OFF, compact: bool = False
+) -> Answer:
+    """Один вопрос Gemini через ``agy -p`` в пустой папке с приложенным изображением."""
+    label = label_of(model, effort, compact)
+    level = label.split(":")[1]
+    saved = OUT / "cache" / "agy" / f"{key_of(question, label, seed)}.json"
+    program = shutil.which("agy")
+    if program is None:
+        raise RuntimeError("agy: программа не найдена")
+    strict_schema = closed(question.schema)
+    if compact:
+        lead = (
+            "Read the picture sheet.png in the current folder ONCE using read_file in high resolution, "
+            "then answer immediately.\n"
+            "IMPORTANT: Do NOT call run_command, write_file, edit_file, or any other tools. "
+            "Do NOT run Python or shell scripts. Examine sheet.png visually and output the JSON directly.\n"
+        )
+    else:
+        lead = "Read the picture sheet.png in the current folder in high resolution, then answer.\n"
+    prompt = (
+        f"{lead}"
+        f"{SYSTEM}\n\n"
+        f"{question.prompt}\n\n"
+        f"Return ONLY valid JSON matching this schema:\n{json.dumps(strict_schema)}"
+    )
+    with tempfile.TemporaryDirectory() as folder:
+        shutil.copyfile(question.image, Path(folder) / "sheet.png")
+        schema_path = Path(folder) / "schema.json"
+        schema_path.write_text(json.dumps(strict_schema), encoding="utf-8")
+        command = [
+            program,
+            "-p",
+            prompt,
+            "--model",
+            f"{AGY[model]}-{level}",
+            "--output-format",
+            "json",
+            "--json-schema",
+            str(schema_path),
+            "--disable-slash-commands",
+            "--mode",
+            "plan" if compact else "auto",
+            "--print-timeout",
+            "900s",
+        ]
+        done = subprocess.run(
+            command, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=960, check=False
+        )
+    raw = parse(done.stdout)
+    structured = raw.get("structured_output")
+    data = structured if isinstance(structured, dict) else parse(str(raw.get("response", "")))
+    usage = raw.get("usage") if isinstance(raw.get("usage"), dict) else None
+    journal(
+        {
+            "model": label,
+            "tag": question.tag,
+            "usage": usage,
+            "seconds": raw.get("duration_seconds"),
+            "turns": raw.get("num_turns"),
+            "exit": done.returncode,
+        }
+    )
+    if done.returncode != 0 or raw.get("status") != "SUCCESS" or not isinstance(data.get("items"), list):
+        raise RuntimeError(f"agy {model}: код {done.returncode}, {(done.stdout + done.stderr)[-600:]}")
+    save_answer(
+        saved,
+        {
+            "data": data,
+            "usage": usage,
+            "duration_seconds": raw.get("duration_seconds"),
+            "num_turns": raw.get("num_turns"),
+        },
+    )
+    return Answer(data, 0.0, False, usage)
 
 
 def ask_codex(
@@ -345,7 +458,11 @@ def cached_answer(path: Path, engine: str) -> Answer | None:
         raise ValueError(f"Повреждён кэш {path}") from exc
     if not isinstance(raw, dict):
         raise ValueError(f"Повреждён кэш {path}")
-    data = raw.get("data", raw) if engine == "codex" else raw.get("structured_output") or parse(raw.get("result", ""))
+    data = (
+        raw.get("data", raw)
+        if engine in ("codex", "agy")
+        else raw.get("structured_output") or parse(raw.get("result", ""))
+    )
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
         raise ValueError(f"Кэш без массива items: {path}")
     return Answer(data, raw.get("total_cost_usd", 0.0), True, raw.get("usage"))
@@ -362,13 +479,13 @@ def ask_all(
 ) -> list[Answer]:
     """Сначала кэш. В подписках каждую волну и повтор ограничивает один общий контроль."""
     run = run or Run()
-    if model not in CODEX and model not in CLAUDE and model != "deepseek":
+    if model not in CODEX and model not in CLAUDE and model not in AGY and model != "deepseek":
         raise ValueError(f"Неизвестная модель: {model}")
     if not questions:
         return []
     if model == "deepseek":
         if run.offline:
-            raise QuotaStopError("Автономный режим доступен для Codex и Claude")
+            raise QuotaStopError("Автономный режим доступен для Codex, Claude и Antigravity")
         budget = ActualBudget(OUT / "deepseek_spend.jsonl", MAX_USD)
         client = MessagesClient(load_api_key(), budget, OUT / "cache" / "deepseek")
         try:
@@ -377,7 +494,7 @@ def ask_all(
         finally:
             client.close()
 
-    engine = "codex" if model in CODEX else "claude"
+    engine = "codex" if model in CODEX else "agy" if model in AGY else "claude"
     label = label_of(model, effort, run.compact)
     if run.reference:
         questions = [replace(q, image=run.sheet(q.image)) for q in questions]
@@ -394,6 +511,8 @@ def ask_all(
                 answer = cached
             elif engine == "codex":
                 answer = ask_codex(question, model, seed, effort, run.compact)
+            elif engine == "agy":
+                answer = ask_agy(question, model, seed, effort, run.compact)
             else:
                 answer = ask_claude(question, model, seed, effort)
         except (RuntimeError, subprocess.TimeoutExpired) as exc:

@@ -642,3 +642,108 @@ def test_single_glyph_bench_isolates_grid_and_scale(mode: str, tmp_path: Path, m
     assert sheet.shape[:2] == size[mode]
     with pytest.raises(ValueError, match="одна буква"):
         single_question(page, Task("sample", box, RING, task.window), 1, tmp_path, mode)
+
+
+def test_agy_models_args_and_labels() -> None:
+    base = ["--before", "a", "--after", "b", "--out", "c", "IMG_0001"]
+    options = parse_args(
+        [
+            *base,
+            "--reading",
+            "joint",
+            "--readers",
+            "neon",
+            "--models",
+            "neon:gaps,helium:gaps",
+            "--agy-week",
+            "35",
+            "--agy-session",
+            "20",
+        ]
+    )
+    assert (options.readers, options.models, options.agy_week, options.agy_session) == (
+        "neon",
+        "neon:gaps,helium:gaps",
+        35.0,
+        20.0,
+    )
+    assert ask.label_of("neon", ask.Effort.OFF, False) == "neon:medium"
+    assert ask.label_of("neon", ask.Effort.LOW, True) == "neon:low:compact"
+    assert ask.label_of("helium", ask.Effort.HIGH, False) == "helium:high"
+
+
+def test_ask_agy_caches_structured_output_and_checks_gemini_quota(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+    import subprocess
+
+    from ocr_utils_2.baseline_exclusions.quota import QuotaWindow
+
+    monkeypatch.setattr(ask, "OUT", tmp_path)
+    monkeypatch.setattr(ask, "JOURNAL", tmp_path / "journal.jsonl")
+    monkeypatch.setattr(ask.shutil, "which", lambda name: "/usr/bin/agy" if name == "agy" else None)
+
+    image = tmp_path / "sheet.png"
+    image.write_bytes(b"fake-png")
+    question = ask.Question(image, "Read it.", ask.items({"n": {"type": "integer"}}), "frame:pen:0")
+
+    seen_commands: list[list[str]] = []
+
+    def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen_commands.append(command)
+        payload = {
+            "status": "SUCCESS",
+            "structured_output": {"items": [{"n": 1}]},
+            "duration_seconds": 3.5,
+            "num_turns": 1,
+            "usage": {"input_tokens": 1000, "cache_read_tokens": 200, "thinking_tokens": 50, "output_tokens": 80},
+        }
+        return subprocess.CompletedProcess(command, 0, json.dumps(payload), "")
+
+    seen_groups: list[str] = []
+
+    def fake_quota(engine: str, window: str = "", group: str = "") -> list[QuotaWindow]:
+        assert engine == "agy"
+        seen_groups.append(group)
+        return [
+            QuotaWindow("agy", "weekly", 50.0, "Gemini Models"),
+            QuotaWindow("agy", "5h", 90.0, "Gemini Models"),
+        ]
+
+    monkeypatch.setattr(ask.subprocess, "run", fake_run)
+    monkeypatch.setattr(ask, "read_quota", fake_quota)
+
+    run = ask.Run(tmp_path / "run.jsonl", agy_week=35, agy_session=20, workers=1)
+    first = ask.ask_all([question], "helium", effort=ask.Effort.OFF, run=run)
+    assert first[0].data == {"items": [{"n": 1}]}
+    assert not first[0].cached
+    assert "--model" in seen_commands[0]
+    assert seen_commands[0][seen_commands[0].index("--model") + 1] == "gemini-helium-medium"
+    assert seen_groups == ["Gemini"]
+
+    # Повторный запрос берётся из кэша без обращения к CLI и квоте.
+    second = ask.ask_all([question], "helium", effort=ask.Effort.OFF, run=run)
+    assert second[0].cached
+    assert second[0].data == {"items": [{"n": 1}]}
+    assert len(seen_commands) == 1
+    run.finish()
+    out = capsys.readouterr().out
+    assert "helium:medium: новых запросов 1, из кэша 1" in out
+    assert "вход 1000, кэш 200, рассуждения 50, выход 80" in out
+
+
+def test_agy_quota_stop_on_session_or_week(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from ocr_utils_2.baseline_exclusions.quota import QuotaWindow
+
+    monkeypatch.setattr(
+        ask,
+        "read_quota",
+        lambda engine, group="": [
+            QuotaWindow("agy", "weekly", 34.0, "Gemini Models"),
+            QuotaWindow("agy", "5h", 95.0, "Gemini Models"),
+        ],
+    )
+    run = ask.Run(tmp_path / "run.jsonl", agy_week=35, agy_session=20)
+    with pytest.raises(ask.QuotaStopError, match="weekly"):
+        run.check("agy")

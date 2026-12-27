@@ -15,6 +15,7 @@ from numpy.typing import NDArray
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ink_glare import bridges
+from ink_glare import contours as contour_repair
 from ink_glare.restore_fast import restore_fast
 from ink_glare.restore_folder import LIVE
 
@@ -105,6 +106,7 @@ def repair(
     *,
     zones5: bool = False,
     joins: Sequence[bridges.Join] = (),
+    contours: Sequence[Sequence[int]] = (),
 ) -> tuple[Image, Image]:
     """Вернуть копию BGR и маску правок в пикселях исходного кадра до поворота EXIF.
 
@@ -114,9 +116,10 @@ def repair(
         solids: Явно подтверждённые сплошные отрезки (x1, y1, x2, y2, толщина).
         zones5: Применить обычный zones5 за пределами выбранных областей.
         joins: Пары концов из предложений bridges.suggest в координатах кадра.
+        contours: Толщина и опорные точки вдоль сплошной кривой (w, x1, y1, x2, y2, ...).
 
     Returns:
-        Маска результата различает 0 без изменений, 63 zones5, 127 усиление, 191 соединение и 255 правку по оси.
+        Маска различает 0 без изменений, 63 zones5, 127 усиление, 191 соединение, 223 контур и 255 прямую.
     """
     h, w = source.shape[:2]
     if not boxes or any(x < 0 or y < 0 or a <= 0 or b <= 0 or x + a > w or y + b > h for x, y, a, b in boxes):
@@ -142,10 +145,12 @@ def repair(
         region = np.s_[y : y + b, x : x + a]
         result[region] = _enhance(patch)[y - y0 : y - y0 + b, x - x0 : x - x0 + a]
         mask[region] = np.where(np.any(source[region] != result[region], axis=2), 127, 0)
+    strokes = contour_repair.prepare(result, boxes, contours) if contours else []
     if joins:
         bridges.apply_joins(result, mask, bridges.suggest(result, boxes), joins)
     for solid in solids:
         _repair_axis(result, mask, solid)
+    contour_repair.apply(result, mask, strokes)
     return result, mask
 
 
@@ -165,6 +170,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument("--suggest", action="store_true", help="Предложить продолжения линий без их закраски")
     parser.add_argument(
+        "--contour",
+        type=int,
+        nargs="+",
+        action="append",
+        default=[],
+        metavar="N",
+        help="Толщина и опоры сплошной кривой W X1 Y1 X2 Y2 X3 Y3 ... Можно повторять",
+    )
+    parser.add_argument(
         "--join",
         type=int,
         nargs=4,
@@ -175,8 +189,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument("--zones5", action="store_true", help="Вне областей применить zones5 на CPU")
     args = parser.parse_args(argv)
-    if args.suggest and (args.solid or args.join):
-        parser.error("Для --suggest укажите области без --solid и --join. Правки выполните вторым запуском.")
+    if args.suggest and (args.solid or args.join or args.contour):
+        parser.error("Для --suggest укажите области без --solid, --join и --contour. Правки выполните вторым запуском.")
     path = args.source.resolve()
     folder = args.out.resolve() / path.stem
     if folder.is_relative_to(LIVE) or folder.is_relative_to(path.parent):
@@ -187,7 +201,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if source is None:
         raise ValueError(f"Ошибка чтения {path}")
     joins = [(x1, y1, x2, y2) for x1, y1, x2, y2 in args.join]
-    result, mask = repair(source, args.box, args.solid, zones5=args.zones5, joins=joins)
+    result, mask = repair(source, args.box, args.solid, zones5=args.zones5, joins=joins, contours=args.contour)
     folder.mkdir(parents=True, exist_ok=False)
     if args.suggest:
         proposals = bridges.suggest(result, args.box)
@@ -204,7 +218,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         _write(folder / f"было-стало_{i:02d}.png", np.hstack([source[region], gap, result[region]]))
     print(
         f"{folder} • по следу {np.count_nonzero(mask == 127)} пикселей, "
-        f"в соединениях {np.count_nonzero(mask == 191)}, по оси {np.count_nonzero(mask == 255)}"
+        f"в соединениях {np.count_nonzero(mask == 191)}, на контурах {np.count_nonzero(mask == 223)}, "
+        f"по оси {np.count_nonzero(mask == 255)}"
     )
 
 

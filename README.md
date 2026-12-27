@@ -6,7 +6,7 @@
 
 ```bash
 uv sync                           # создаёт .venv (Python 3.11), ставит пакет editable + dev-зависимости
-uv run pre-commit install         # git-хуки: ruff + mypy, свежесть docs/status.md, вырезание подписей ИИ
+uv run pre-commit install         # git-хуки: ruff + mypy, свежесть docs/status.md и docs/backlog.md, вырезание подписей ИИ
 uv run pytest                     # тесты
 ```
 

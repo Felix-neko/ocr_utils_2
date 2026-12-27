@@ -40,6 +40,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true  # фильтр files не видит удалённых файлов; скрипт сам смотрит на индекс
+      - id: backlog-fresh
+        name: docs/backlog.md сверен, выполненное удалено
+        entry: python3 scripts/git_hooks/backlog.py commit
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: strip-ai-attribution
         name: strip AI attribution
         entry: python3 scripts/git_hooks/strip_ai_attribution.py

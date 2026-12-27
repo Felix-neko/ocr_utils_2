@@ -42,6 +42,8 @@ class Word:
     score: float
     pale: float = 0.0
     changed: bool = True
+    # Наклон, верхняя ордината при x=0 и высота полосы в локальных координатах рамки.
+    band: tuple[float, int, int] | None = None
 
     @property
     def suspect(self) -> bool:
@@ -92,12 +94,29 @@ def join_boxes(boxes: list[Box], small: list[bool], size: float) -> list[list[in
     return list(groups.values())
 
 
-def find_words(before: Array, after: Array) -> tuple[list[Word], float]:
+def fit_band(mask: Array, size: float) -> tuple[float, int, int] | None:
+    """Оценить наклон по пикселям только своего слова, исключая соседние строки."""
+    y, x = np.nonzero(mask)
+    if len(x) < 20 or np.ptp(x) < 2 * size:
+        return None
+    centered = x - x.mean()
+    slope = float((centered @ y) / (centered @ centered))
+    if not 0.035 <= abs(slope) <= 0.40:
+        return None
+    across = y - np.rint(x * slope).astype(int)
+    height = int(np.ptp(across)) + 1
+    if not 0.6 * size <= height <= 2.6 * size or height > mask.shape[0] * 0.89:
+        return None
+    return slope, int(across.min()), height
+
+
+def find_words(before: Array, after: Array, *, tilted: bool = False) -> tuple[list[Word], float]:
     """Все слова листа с оценкой изрубленности и высота строчной буквы.
 
     Args:
         before: Исходный кадр, BGR.
         after: Он же после ``zones5``.
+        tilted: Проверять наклон перед отсечением высоких прямоугольников.
     """
     depth, paper = ink_depth(after)
     source = ink_depth(before)[0]
@@ -138,15 +157,27 @@ def find_words(before: Array, after: Array) -> tuple[list[Word], float]:
     axis = cv2.ximgproc.thinning(solid_ink) > 0
     changed = (before != after).any(2)
     words = []
-    for group in joined_words:
-        members = [real[k] for k in group]
+    groups = [[real[k] for k in group] for group in joined_words]
+    if tilted:
+        # Не склеивать вытянутую рамку с соседней строкой. Обычная группировка остаётся прежней.
+        groups.extend(
+            [k] for k, (_, _, w, h) in enumerate(places) if 3 * size < h <= 2.6 * size + 0.4 * w and w <= 25 * size
+        )
+    for members in groups:
         parts = np.array([p for k in members for p in pieces[blocks[k][0]]])
         x0, y0 = min(places[k][0] for k in members), min(places[k][1] for k in members)
         width = max(places[k][0] + places[k][2] for k in members) - x0
         height = max(places[k][1] + places[k][3] for k in members) - y0
-        if height < 0.6 * size or height > 3 * size or width < 0.4 * size or width > 25 * size:
+        if height < 0.6 * size or width < 0.4 * size or width > 25 * size:
             continue
         box = np.s_[y0 : y0 + height, x0 : x0 + width]
+        band = None
+        if tilted and 1.65 * size < height <= 2.6 * size + 0.4 * width and width >= 2 * size:
+            tags = [blocks[k][0] for k in members]
+            own = (whole[box] == tags[0]) if len(tags) == 1 else np.isin(whole[box], tags)
+            band = fit_band(own & ink[box], size)
+        if height > 3 * size and band is None:
+            continue
         w, h = parts[:, 2] - parts[:, 0], parts[:, 3] - parts[:, 1]
         small = (w < SMALL * size) & (h < SMALL * size)
         # Знак препинания — один мелкий кусок на слово, это не обрывок.
@@ -154,5 +185,5 @@ def find_words(before: Array, after: Array) -> tuple[list[Word], float]:
         level = source[box][axis[box]]
         pale = float((level < PALE_DEPTH).mean()) if level.size else 0.0
         place = (x0, y0, width, height)
-        words.append(Word(place, round(float(score), 3), round(pale, 3), bool(changed[box].mean() > 0.3)))
+        words.append(Word(place, round(float(score), 3), round(pale, 3), bool(changed[box].mean() > 0.3), band))
     return words, size

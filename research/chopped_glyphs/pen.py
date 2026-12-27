@@ -32,6 +32,7 @@ from ink_glare.restore_folder import write_jpeg
 
 from chopped_glyphs.apply import Page, open_page, read_words
 from chopped_glyphs.ask import (
+    AGY,
     CLAUDE,
     CODEX,
     Answer,
@@ -64,7 +65,7 @@ from chopped_glyphs.views import Box, Window, cut, word_view, zoom
 from ocr_utils_2._review import init_worker
 
 # Полный скелет остаётся доступен по явному имени старого варианта.
-DEFAULT_VARIANT = {"deepseek": "low_anatomy", **dict.fromkeys((*CODEX, *CLAUDE), "gaps")}
+DEFAULT_VARIANT = {"deepseek": "low_anatomy", **dict.fromkeys((*CODEX, *CLAUDE, *AGY), "gaps")}
 
 
 def variant_of(name: str) -> Variant:
@@ -804,6 +805,10 @@ def parse_args(arguments: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--codex-week", type=float, default=10, help="минимальный остаток недели Codex в процентах")
     parser.add_argument("--claude-week", type=float, default=10, help="минимальный остаток недели Claude")
     parser.add_argument("--claude-session", type=float, default=10, help="минимальный остаток пятичасового окна Claude")
+    parser.add_argument("--agy-week", type=float, default=10, help="минимальный остаток недели Gemini (Antigravity)")
+    parser.add_argument(
+        "--agy-session", type=float, default=10, help="минимальный остаток пятичасового окна Gemini (Antigravity)"
+    )
     parser.add_argument("--reference", type=Path, help="листам из старой .работа разрешить различие округления OpenCV")
     parser.add_argument("--offline", action="store_true", help="только сохранённые ответы Codex и Claude")
     parser.add_argument("--estimate", action="store_true", help="оценить объём без обращения к моделям")
@@ -846,6 +851,8 @@ if __name__ == "__main__":
         codex_week=given.codex_week,
         claude_week=given.claude_week,
         claude_session=given.claude_session,
+        agy_week=given.agy_week,
+        agy_session=given.agy_session,
         workers=given.workers,
         reference=given.reference,
     )

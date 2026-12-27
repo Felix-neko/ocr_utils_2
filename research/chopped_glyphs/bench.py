@@ -118,7 +118,7 @@ def compare(part: str, folder: Path, specs: Sequence[str], run: Run, limit: int 
     print(part, len(groups), "окон", sum(map(len, groups)), "букв", flush=True)
     for spec in specs:
         model, mode = spec.split(":")
-        if mode not in ("base", "low", "brief", "pair", *SINGLE, "strokes", "strokes_brief"):
+        if mode not in ("base", "low", "high", "brief", "pair", *SINGLE, "strokes", "strokes_brief"):
             raise ValueError(f"Вариант {mode} неизвестен")
         work = safe_output(folder / spec.replace(":", "_"))
         variant = replace(VARIANTS["gaps"], describe=mode not in ("brief", "pair"))
@@ -134,7 +134,8 @@ def compare(part: str, folder: Path, specs: Sequence[str], run: Run, limit: int 
                 pair(qs[i], qs[i + 1], work / f"pair_{i}.png") if i + 1 < len(qs) else qs[i]
                 for i in range(0, len(qs), 2)
             ]
-        answers = ask_all(qs, model, effort=Effort.LOW if mode == "low" else Effort.OFF, run=run)
+        level = Effort.LOW if mode == "low" else Effort.HIGH if mode == "high" else Effort.OFF
+        answers = ask_all(qs, model, effort=level, run=run)
         rows: list[list[dict[str, Any]]] = []
         if mode in SINGLE:
             # Считаем на прежних окнах, чтобы одна и та же ось не попала в счёт несколько раз.
@@ -172,7 +173,9 @@ if __name__ == "__main__":
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--compact", action="store_true")
     parser.add_argument("--offline", action="store_true")
-    parser.add_argument("--codex-week", type=float, required=True)
+    parser.add_argument("--codex-week", type=float, default=10)
+    parser.add_argument("--agy-week", type=float, default=10)
+    parser.add_argument("--agy-session", type=float, default=10)
     parser.add_argument("--workers", type=int, default=8, choices=range(1, 9))
     args = parser.parse_args()
     control = Run(
@@ -180,6 +183,8 @@ if __name__ == "__main__":
         offline=args.offline,
         compact=args.compact,
         codex_week=args.codex_week,
+        agy_week=args.agy_week,
+        agy_session=args.agy_session,
         workers=args.workers,
     )
     try:

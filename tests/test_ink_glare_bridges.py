@@ -47,7 +47,7 @@ def test_only_the_gap_and_only_by_request(vertical: bool) -> None:
     assert not mask[:, 110:].any()
 
 
-@pytest.mark.parametrize("radius", [32, 36, 42, 55, 80])
+@pytest.mark.parametrize("radius", [24, 32, 36, 42, 55, 80])
 def test_circle_follows_arc_instead_of_chord(radius: int) -> None:
     sheet = np.full((160, 220, 3), 245, np.uint8)
     center = (110, 28 + radius)

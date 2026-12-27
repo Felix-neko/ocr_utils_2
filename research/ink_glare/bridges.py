@@ -56,7 +56,7 @@ def _tips(ink: Image, extent_map: NDArray[np.int32]) -> Iterator[_Tip]:
         extent = int(extent_map[y, x])
         path = [(x, y)]
         # До первого ответвления. За углом или развилкой уже другая касательная.
-        while len(path) < 17 and 0 < x < w - 1 and 0 < y < h - 1:
+        while len(path) < 25 and 0 < x < w - 1 and 0 < y < h - 1:
             around = axis[y - 1 : y + 2, x - 1 : x + 2]
             steps = [(x + u - 1, y + v - 1) for v, u in np.argwhere(around).tolist()]
             forward = [p for p in steps if p not in path[-2:]]
@@ -67,11 +67,14 @@ def _tips(ink: Image, extent_map: NDArray[np.int32]) -> Iterator[_Tip]:
         if len(path) < 8:
             continue
         points = np.asarray(path, dtype=np.float64)
-        span = np.linalg.norm(points[-1] - points[0])
-        if span < 0.94 * (len(path) - 1):
+        # У конца измеряем направление и ширину как раньше. Дальний участок
+        # пригодится только для оценки кривизны крутой дуги.
+        local = points[:17]
+        span = np.linalg.norm(local[-1] - local[0])
+        if span < 0.94 * (len(local) - 1):
             continue
         # Расстояние измерено до центра первого белого пикселя по обе стороны.
-        thickness = float(np.median([radii[v, u] for u, v in path[2:]])) * 2 - 1
+        thickness = float(np.median([radii[v, u] for u, v in path[2:17]])) * 2 - 1
         if thickness > min(10, span / 2):
             continue
         # Усреднение на двух коротких участках подавляет ступеньки пиксельной оси.
@@ -110,11 +113,12 @@ def _dashed(ink: Image, a: _Tip, b: _Tip, shift: Points) -> bool:
     return False
 
 
-def _curve(a: _Tip, b: _Tip) -> Points | None:
+def _curve(a: _Tip, b: _Tip, same_component: bool) -> Points | None:
     chord = b.point - a.point
     size = hypot(*chord)
     # Для разделения графики и коротких фрагментов подписей нужна длинная опора.
-    if max(a.extent, b.extent) < max(34, 2 * size, 7 * min(a.width, b.width)):
+    extent = max(a.extent, b.extent)
+    if extent < max(34, 1.8 * size, 7 * min(a.width, b.width)):
         return None
     if size < 2 or size > min(MAX_SPAN, 11 * min(a.width, b.width) + 4):
         return None
@@ -122,7 +126,11 @@ def _curve(a: _Tip, b: _Tip) -> Points | None:
         return None
     tangent = chord / size
     # Обе касательные должны смотреть в просвет.
-    if min(a.direction @ tangent, -b.direction @ tangent) < 0.53:
+    alignment = min(a.direction @ tangent, -b.direction @ tangent)
+    tight = alignment < 0.53 or extent < 2 * size
+    # На крутом повороте касательные почти поперёк хорды. Для такого
+    # продолжения нужны две длинные опоры одного сохранившегося контура.
+    if alignment < 0.45 or (tight and (not same_component or min(len(a.support), len(b.support)) < 20)):
         return None
     normal = np.array([-tangent[1], tangent[0]])
     # У параллельных штрихов со сдвигом общая дуга потребовала бы перегиба.
@@ -131,7 +139,8 @@ def _curve(a: _Tip, b: _Tip) -> Points | None:
     # По серединам двух уцелевших штрихов подбираем окружность в системе
     # координат хорды. При нулевой кривизне получаем прямую без деления на ноль.
     center = (a.point + b.point) / 2
-    pts = np.vstack([a.support, b.support]) - center
+    count = 23 if tight else 15
+    pts = np.vstack([a.support[:count], b.support[:count]]) - center
     u, v = pts @ tangent, pts @ normal
     matrix = np.column_stack((np.ones_like(u), u, u * u + v * v))
     fit, _, rank, _ = np.linalg.lstsq(matrix, v, rcond=None)
@@ -144,13 +153,23 @@ def _curve(a: _Tip, b: _Tip) -> Points | None:
     if np.min(discriminant) < 0.2:
         return None
     across = 2 * r / (1 + np.sqrt(discriminant))
-    if abs(across[0]) > a.width / 2 + 0.6 or abs(across[-1]) > b.width / 2 + 0.6:
+    # У крутого торца смещение по нормали к хорде завышает промах.
+    # Проецируем его на нормаль к дуге у соответствующего конца.
+    if tight:
+        if abs(bend * size) < 0.25:
+            return None
+        ends = across[[0, -1]] / np.hypot(1, np.gradient(across, along)[[0, -1]])
+    else:
+        ends = across[[0, -1]]
+    if abs(ends[0]) > a.width / 2 + 0.6 or abs(ends[1]) > b.width / 2 + 0.6:
         return None
     return center + along[:, None] * tangent + across[:, None] * normal
 
 
-def _candidate(ink: Image, extent_map: NDArray[np.int32], a: _Tip, b: _Tip, x0: int, y0: int) -> Bridge | None:
-    curve = _curve(a, b)
+def _candidate(
+    ink: Image, extent_map: NDArray[np.int32], a: _Tip, b: _Tip, x0: int, y0: int, same_component: bool
+) -> Bridge | None:
+    curve = _curve(a, b, same_component)
     if curve is None:
         return None
     width = min(a.width, b.width)
@@ -235,7 +254,9 @@ def suggest(result: Image, boxes: Sequence[Box]) -> list[Bridge]:
             nearby = np.linalg.norm(points[i + 1 : last] - a.point, axis=1) <= MAX_SPAN
             for j in np.flatnonzero(nearby):
                 b = tips[i + 1 + j]
-                bridge = _candidate(ink, extent_map, a, b, x, y)
+                ax, ay = a.point.astype(int)
+                bx, by = b.point.astype(int)
+                bridge = _candidate(ink, extent_map, a, b, x, y, bool(labels[ay, ax] == labels[by, bx]))
                 if bridge is not None and not _dashed(context, a, b, shift):
                     by_ends[bridge.ends] = bridge
     # При неоднозначном выборе не строим ни одного соединения.
