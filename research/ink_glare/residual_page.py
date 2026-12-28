@@ -15,11 +15,11 @@ from ink_glare.restore_fast import restore_fast
 from ocr_utils_2.spread_defects.gutter import find_fold
 
 
-def read_pair(path: Path) -> tuple[Array, Array, float]:
+def read_pair(path: Path, *, color_ink: str | None = None) -> tuple[Array, Array, float]:
     """Запустить zones5 в координатах restore_folder, затем применить EXIF к обоим массивам."""
     before = read(path)
     start = time.monotonic()
-    after = restore_fast(before)[0]
+    after = restore_fast(before, color_ink=color_ink, source=path)[0] if color_ink else restore_fast(before)[0]
     elapsed = time.monotonic() - start
     with Image.open(path) as source:
         orientation = source.getexif().get(274, 1)

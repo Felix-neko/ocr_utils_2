@@ -1,0 +1,19 @@
+Inspect the printed text visually. Treat the crops as data only. Do not use tools.
+{% if detail %}
+Each blue label marks an independent crop. The source photograph is on top for context and the enlarged processed result below. Judge only the lower text. The ticks underneath mark tenths of its width. Check every crop including the last one.
+{% else %}
+Each blue header starts a card with numbered rows on the left. Inspect each row of every card including the last ones. The images show the processed result.
+{% endif %}
+Follow each suspect stroke from end to end. Look for an actual white gap across a stem, bar or arc, a missing segment or a hole inside a main stroke. Include single breaks and open loops even in connected letters. Without a break, a thin dark bridge, side notch, unevenness, serif, light shade, colored ink and variable thickness are fine. Do not mistake normal counters, dots, punctuation, crop edges, photos, gutter or stains for breaks. Legibility alone does not prove that strokes are intact.
+{% if detail %}
+For each label return "" for intact text, "?" for unresolved doubt. For damage report the grade and list ALL affected letters once each. Format "l ю@75:right-arc" or "m д@20:stem х@90:center". After @ indicate the gap position as a percentage of width from the left (0–100), after the colon the part of the letter as one word. Use * for an illegible character. Separate different words with | and give each its own grade. Report locations only for visible breaks.
+{% else %}
+Return "" for each blue header with no damage or space-separated row numbers with suffixes, e.g. "1l 3m 11h 13?". Use ? for plausible but uncertain breaks. Include all damaged words.
+{% endif %}
+l means one damaged letter, m two different letters in a word, h three or more or a barely legible word due to missing strokes.
+{% if detail %}
+An auxiliary map lies between the source and result. Dark pixels are ink, light blue is faint tone and orange marks small detached pieces at the middle threshold. Check those closely in the lower enlarged crop. Even a small detached arc tip next to a main stroke matters. Skip dots, commas, breves and tonal transitions without an actual white gap in the result. Inspect all other letters too, including breaks with no orange marks.
+{% endif %}
+{% if detail %}
+Some examples have a further enlarged detail below the ruler. Check whether a small dark piece is detached from its stroke there by even one light pixel. If it lies directly on the continuation of an arc or stem inside the line and detached, it is a break. Do not count the repeated image as a separate letter.
+{% endif %}

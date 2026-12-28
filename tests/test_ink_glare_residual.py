@@ -23,6 +23,7 @@ pytest.importorskip("scipy")
 with pytest.MonkeyPatch.context() as paths:
     paths.syspath_prepend(str(Path(__file__).resolve().parents[1] / "research"))
     from ink_glare import (  # type: ignore[import-not-found]
+        color_ink,
         residual,
         residual_cache,
         residual_compare,
@@ -96,6 +97,15 @@ def test_scan_honours_library_pieces(stamped_frame: Path, monkeypatch: pytest.Mo
 
     monkeypatch.setattr(scan, "find_glare", observe)
     scan.one(stamped_frame)
+
+
+def test_color_ignores_stamp_before_exif(stamped_frame: Path) -> None:
+    # Маска XMP в координатах после поворота на 90 градусов по часовой стрелке.
+    labels = np.zeros((160, 80), dtype=np.int32)
+    labels[159 - 105, 14] = 1
+    labels[159 - 120, 24] = 2
+    labels[159 - 105, 65] = 3
+    assert set(color_ink.ignored_labels(stamped_frame, labels)) == {0, 1}
 
 
 def test_glare_refuses_invalid_or_stale_library_marks(stamped_frame: Path) -> None:

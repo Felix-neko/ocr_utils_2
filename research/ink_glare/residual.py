@@ -20,6 +20,7 @@ if not __package__:
 from chopped_glyphs.common import LIVE
 from chopped_glyphs.find import Box
 
+from ink_glare.color_ink import METHODS
 from ink_glare.detect import Array, ink_depth, without_library_marks
 from ink_glare.residual_context import Context, inspect, primary
 from ink_glare.residual_features import Region, both_regions, measure, split_regions
@@ -292,6 +293,7 @@ def process(
     hybrid: bool | None = None,
     extra_letters: int = EXTRA_LETTERS,
     context: bool = False,
+    color_ink: str | None = None,
 ) -> list[tuple[Page, list[Ranked]]]:
     """Выполнять zones5 один раз на разворот, до разделения сторон."""
     if hybrid is None:
@@ -300,7 +302,7 @@ def process(
     sides = pages_to_process(path)
     if not sides:
         return []
-    before, after, _ = read_pair(path)
+    before, after, _ = read_pair(path, color_ink=color_ink) if color_ink else read_pair(path)
     line = fold_line(before) if sides != ["whole"] else np.zeros(2)
     before, after = without_library_marks(path, before, after)
     if hybrid:
@@ -459,6 +461,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
     parser.add_argument("sources", nargs="+", type=Path)
+    parser.add_argument(
+        "--color-ink", nargs="?", const="edges", choices=METHODS, help="Цветная печать CPU, эксперимент"
+    )
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument(
         "--context", action="store_true", help="Вынести вырезки без соседних букв или возле черты сгиба в резерв"
@@ -517,6 +522,7 @@ def main() -> None:
             hybrid=hybrid,
             extra_letters=args.extra_letters,
             context=args.context,
+            color_ink=args.color_ink,
         )
         rows = [item for group in pool.map(worker, jobs) for item in group]
     tables(args.out, rows, hybrid=hybrid)

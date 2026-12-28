@@ -8,12 +8,14 @@
 from __future__ import annotations
 
 import ctypes
+from pathlib import Path
 from typing import Any
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from ink_glare import color_ink as colors
 from ink_glare.detect import glare_tiles, ink_depth
 from ink_glare.restore import (
     MAX_RADIUS,
@@ -309,7 +311,24 @@ def find_zone(bgr: Array) -> tuple[Array, Array, Array]:
     return depth, sheet, weight
 
 
-def restore_fast(bgr: Array, coarse: bool = False) -> tuple[Array, Array]:
+def restore_fast(
+    bgr: Array, coarse: bool = False, *, color_ink: str | None = None, source: Path | None = None
+) -> tuple[Array, Array]:
+    """CPU zones5. В эксперименте цветные буквы обрабатываются отдельно от чёрных."""
+    if color_ink is None:
+        return _mono(bgr, coarse)
+    if color_ink not in colors.METHODS:
+        raise ValueError(f"Неизвестный метод {color_ink}")
+    groups = colors.paragraphs(bgr, source)
+    mono, weight = _mono(bgr, coarse)
+    if not groups:
+        return mono, weight
+    fixed, support = colors.apply(bgr, mono, groups, color_ink)
+    weight[support] = np.any(fixed[support] != bgr[support], axis=1)
+    return fixed, weight
+
+
+def _mono(bgr: Array, coarse: bool = False) -> tuple[Array, Array]:
     """То же, что ``restore(bgr, "zones5")``: исправленный кадр и вес зоны.
 
     ``coarse`` — широкие размытия (шум бумаги, край зоны) считать вчетверо мельче; это уже приближение.

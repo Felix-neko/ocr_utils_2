@@ -7,6 +7,7 @@ SITE_PACKAGES — где лежит torch: с ним считает видеок
 
 from __future__ import annotations
 
+import argparse
 from concurrent.futures import ProcessPoolExecutor
 import csv
 import multiprocessing as mp
@@ -20,6 +21,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from ink_glare.color_ink import METHODS
 from ink_glare.detect import Array, find_glare
 from ink_glare.restore_fast import keep_heap, restore_fast
 from ocr_utils_2._review import init_worker
@@ -38,10 +40,12 @@ def start(packages: str) -> None:
         sys.path.append(packages)
 
 
-def fixed(bgr: Array, packages: str) -> Array:
+def fixed(bgr: Array, packages: str, color_ink: str | None = None, source: Path | None = None) -> Array:
     """``zones5`` на видеокарте или на процессоре."""
     if not packages:
-        return restore_fast(bgr)[0]
+        return restore_fast(bgr, color_ink=color_ink, source=source)[0]
+    if color_ink:
+        raise ValueError("Цветная печать поддерживается только CPU")
     from ink_glare.restore_cuda import restore_cuda
 
     return restore_cuda(bgr)[0]
@@ -56,9 +60,9 @@ def write_jpeg(path: Path, bgr: Array, quality: int, source: Image.Image | None 
     draft.replace(path)
 
 
-def one(job: tuple[Path, Path, str]) -> Row:
+def one(job: tuple[Path, Path, str, str | None]) -> Row:
     """Один кадр: имя, тяжесть до и после, доля изменённых пикселей, %."""
-    path, out, packages = job
+    path, out, packages, color_ink = job
     target, pair, note = (
         out / "результат" / path.name,
         out / ".работа" / path.name,
@@ -70,7 +74,7 @@ def one(job: tuple[Path, Path, str]) -> Row:
     bgr = cv2.imread(str(path), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
     if bgr is None:
         raise ValueError(f"Кадр не читается: {path}")
-    done = fixed(bgr, packages)
+    done = fixed(bgr, packages, color_ink, path)
     share = 100 * float((done != bgr).any(2).mean())
     before = after = find_glare(bgr).severity()
     if share > 0:
@@ -85,18 +89,26 @@ def one(job: tuple[Path, Path, str]) -> Row:
     return path.name, before, after, share
 
 
-def main(folder: Path, out: Path, packages: str = "") -> None:
+def main(folder: Path, out: Path, packages: str = "", *, color_ink: str | None = None) -> None:
     """Обрабатывает папку и раскладывает пары по тяжести."""
     if out.resolve().is_relative_to(LIVE):
         raise ValueError("Выход нельзя класть на Яндекс.Диск")
+    if packages and color_ink:
+        raise ValueError("Цветная печать поддерживается только CPU")
+    version = out / ".работа" / "режим.txt"
+    method = color_ink or "zones5"
+    previous = version.read_text() if version.exists() else "zones5"
+    if previous != method and out.exists() and any(out.iterdir()):
+        raise ValueError("Выберите отдельную папку для другого варианта zones5")
     paths = sorted(folder.glob("*.jpg"))
     for name in ("результат", ".работа", "было-стало"):
         (out / name).mkdir(parents=True, exist_ok=True)
+    version.write_text(method)
     pool = ProcessPoolExecutor(
         WORKERS, mp_context=mp.get_context("forkserver"), initializer=start, initargs=(packages,)
     )
     with pool:
-        rows = sorted(pool.map(one, [(p, out, packages) for p in paths]), key=lambda r: -r[1])
+        rows = sorted(pool.map(one, [(p, out, packages, color_ink) for p in paths]), key=lambda r: -r[1])
     with (out / "список.csv").open("w", newline="") as fh:
         writer = csv.writer(fh)
         writer.writerow(["место", "кадр", "тяжесть_до", "тяжесть_после", "изменено_пикселей_%"])
@@ -110,4 +122,12 @@ def main(folder: Path, out: Path, packages: str = "") -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:4])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("packages", nargs="?", default="")
+    parser.add_argument(
+        "--color-ink", nargs="?", const="edges", choices=METHODS, help="Цветная печать CPU, эксперимент"
+    )
+    args = parser.parse_args()
+    main(args.folder, args.out, args.packages, color_ink=args.color_ink)

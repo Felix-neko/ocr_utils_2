@@ -102,6 +102,10 @@ uv run --extra research python research/ink_glare/residual.py "$OUT/разрыв
 uv run --extra research python research/ink_glare/restore_folder.py "$SRC" "$OUT/краска"
 ```
 
+- Если пользователь просит сохранить цвет печати, добавь `--color-ink` на CPU. Для проверки разрывов той же
+  версии передай этот же флаг в `residual.py`. Цвет оценивается по кромкам одного блока. На бледных заголовках
+  экспериментальная ветка защищает фрагменты и соединяет часть дуг и стоек. Проверь вырезки на слияния
+  и пропуски по `research/ink_glare/color_masks.md`. Ручная реконструкция в этот режим не входит.
 - Команда выше использует CPU. Для CUDA допиши последним аргументом путь к `site-packages` с torch (только чтение).
   На этой машине это `/home/felix/Projects/ocr_utils/.venv/lib/python3.11/site-packages`. Проверь `nvidia-smi`
   и наличие `torch` там. Три процесса требуют примерно 6 ГБ свободной видеопамяти.
