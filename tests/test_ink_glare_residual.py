@@ -24,6 +24,7 @@ with pytest.MonkeyPatch.context() as paths:
     paths.syspath_prepend(str(Path(__file__).resolve().parents[1] / "research"))
     from ink_glare import (  # type: ignore[import-not-found]
         color_ink,
+        raster,
         residual,
         residual_cache,
         residual_compare,
@@ -64,7 +65,7 @@ def test_library_ink_excluded_before_ranking(stamped_frame: Path, monkeypatch: p
     write_mark(stamped_frame, SpreadMark(ignore=Ignore.LEFT, reason=Reason.LIFTED_PAGE))
     digest = file_sha256(stamped_frame)
     raw = np.full((160, 80, 3), 35, np.uint8)
-    monkeypatch.setattr(residual_page, "restore_fast", lambda image: (raw, None))
+    monkeypatch.setattr(residual_page, "restore_fast", lambda image, **kwargs: (raw, None))
     monkeypatch.setattr(residual, "fold_line", lambda image: np.array([0, 80]))
     measured = []
 
@@ -89,7 +90,7 @@ def test_library_ink_excluded_before_ranking(stamped_frame: Path, monkeypatch: p
 def test_scan_honours_library_pieces(stamped_frame: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     original = scan.find_glare
 
-    def observe(image: np.ndarray) -> object:
+    def observe(image: np.ndarray, guard: object) -> object:
         assert image.shape == (80, 160, 3)
         assert np.all(image[14, 105] == 255)
         assert np.all(image[24, 120] == 0)
@@ -256,7 +257,7 @@ def test_default_process_shows_three_extra_words_and_keeps_reserve(
         depth[16:24, x : x + 16] = 1
     reserve = replace(WORD, box=(1550, 4, 80, 20), faint=0.0)
     monkeypatch.setattr(residual, "pages_to_process", lambda path: ["left", "right"])
-    monkeypatch.setattr(residual, "read_pair", lambda path: (image, image, 0))
+    monkeypatch.setattr(residual, "read_protected", lambda path, **kwargs: (image, image, 0, raster.Protection()))
     monkeypatch.setattr(residual, "fold_line", lambda before: np.array([0, 1500]))
     monkeypatch.setattr(residual, "both_regions", lambda a, b: (20, [*base, reserve], extra, depth))
     (page, shown), (deferred, other) = residual.process((1, tmp_path / "frame.jpg", tmp_path))
@@ -317,7 +318,7 @@ def test_exif_applied_after_restoration(tmp_path: Path, monkeypatch: pytest.Monk
     source = np.zeros((48, 32, 3), np.uint8)
     source[0, 0] = 255
     monkeypatch.setattr(
-        residual_page, "restore_fast", lambda raw: (source, None) if raw.shape == source.shape else None
+        residual_page, "restore_fast", lambda raw, **kwargs: (source, None) if raw.shape == source.shape else None
     )
     before, after, _ = residual_page.read_pair(path)
     assert before.shape == after.shape == (32, 48, 3)

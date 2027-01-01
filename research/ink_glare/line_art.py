@@ -14,7 +14,7 @@ from numpy.typing import NDArray
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ink_glare import bridges
+from ink_glare import bridges, raster
 from ink_glare import contours as contour_repair
 from ink_glare.restore_fast import restore_fast
 from ink_glare.restore_folder import LIVE
@@ -105,6 +105,7 @@ def repair(
     solids: Sequence[Solid] = (),
     *,
     zones5: bool = False,
+    guard: raster.Protection | None = None,
     joins: Sequence[bridges.Join] = (),
     contours: Sequence[Sequence[int]] = (),
 ) -> tuple[Image, Image]:
@@ -114,6 +115,7 @@ def repair(
         source: Исходный BGR-кадр uint8.
         boxes: Области (x, y, ширина, высота) с чёрными штрихами на светлой бумаге.
         solids: Явно подтверждённые сплошные отрезки (x1, y1, x2, y2, толщина).
+        guard: Защита репродукций в исходных координатах.
         zones5: Применить обычный zones5 за пределами выбранных областей.
         joins: Пары концов из предложений bridges.suggest в координатах кадра.
         contours: Толщина и опорные точки вдоль сплошной кривой (w, x1, y1, x2, y2, ...).
@@ -124,6 +126,9 @@ def repair(
     h, w = source.shape[:2]
     if not boxes or any(x < 0 or y < 0 or a <= 0 or b <= 0 or x + a > w or y + b > h for x, y, a, b in boxes):
         raise ValueError(f"Нужны непустые области внутри кадра {w} x {h}")
+    guard = guard or raster.detect_protection(source)
+    if any(guard.intersects(box) for box in boxes):
+        raise ValueError(f"Область пересекает {raster.SKIP}")
     for solid in solids:
         x1, y1, x2, y2, width = solid
         if not any(
@@ -135,7 +140,7 @@ def repair(
         ):
             raise ValueError(f"Отрезок включая поля должен помещаться внутри одной области: {solid}")
         _check_axis(source, solid)
-    result = restore_fast(source)[0] if zones5 else source.copy()
+    result = restore_fast(source, guard=guard)[0] if zones5 else source.copy()
     mask = np.zeros((h, w), np.uint8)
     if zones5:
         mask[np.any(source != result, axis=2)] = 63
@@ -151,6 +156,7 @@ def repair(
     for solid in solids:
         _repair_axis(result, mask, solid)
     contour_repair.apply(result, mask, strokes)
+    guard.preserve(source, result, mask)
     return result, mask
 
 
@@ -188,6 +194,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Соединить пару из линии.csv, можно повторять",
     )
     parser.add_argument("--zones5", action="store_true", help="Вне областей применить zones5 на CPU")
+    parser.add_argument("--raster", type=Path, help="Таблица контуров растра")
     args = parser.parse_args(argv)
     if args.suggest and (args.solid or args.join or args.contour):
         parser.error("Для --suggest укажите области без --solid, --join и --contour. Правки выполните вторым запуском.")
@@ -201,7 +208,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     if source is None:
         raise ValueError(f"Ошибка чтения {path}")
     joins = [(x1, y1, x2, y2) for x1, y1, x2, y2 in args.join]
-    result, mask = repair(source, args.box, args.solid, zones5=args.zones5, joins=joins, contours=args.contour)
+    guard = raster.from_source(source, path, args.raster)
+    result, mask = repair(
+        source, args.box, args.solid, zones5=args.zones5, guard=guard, joins=joins, contours=args.contour
+    )
     folder.mkdir(parents=True, exist_ok=False)
     if args.suggest:
         proposals = bridges.suggest(result, args.box)

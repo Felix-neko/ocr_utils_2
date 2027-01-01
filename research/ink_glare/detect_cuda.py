@@ -16,6 +16,7 @@ from numpy.typing import NDArray
 import torch
 from torch.nn import functional
 
+from ink_glare import raster
 from ink_glare.detect import (
     HALF_WIDTH,
     INK_DEPTH,
@@ -185,7 +186,7 @@ def strength_small(depth: Tensor, sheet: Tensor) -> Array:
     return np.asarray(_step(weighted, *WORST_RANGE) * _step(mean, *WORST_SHARE), np.float32)
 
 
-def find_zone_cuda(bgr: Array) -> Zone | None:
+def find_zone_cuda(bgr: Array, guard: raster.Protection | None = None) -> Zone | None:
     """Глубина краски, рабочий лист, заливки, вес и сила зоны; ``None`` — блика нет."""
     height, width = shape = bgr.shape[:2]
     source = torch.from_numpy(bgr).to(CUDA).permute(2, 0, 1)
@@ -214,8 +215,12 @@ def find_zone_cuda(bgr: Array) -> Zone | None:
 
     covered = spread(fill, shape)
     sheet = spread(leaf, shape) & ~spread(pictures, shape) & ~covered
+    guard = guard or raster.detect_protection(bgr)
+    protected = torch.from_numpy(guard.mask).to(CUDA) if guard.mask is not None else None
+    if protected is not None:
+        sheet &= ~protected
     pale = glare_share(blur(torch.where(sheet, depth, 0.0)[None], 0.7)[0], sheet)
-    tiles = np.maximum(zone_tiles(pale), spot_tiles(bgr))
+    tiles = np.maximum(zone_tiles(pale), spot_tiles(bgr, guard))
     if not tiles.any():
         return None
     rows, cols = tiles.shape
@@ -225,6 +230,8 @@ def find_zone_cuda(bgr: Array) -> Zone | None:
     del whole
     sixteenth = (round(height / 16), round(width / 16))
     fold = spread(fold_small(shrink(paper[None], sixteenth, 16)[0].cpu().numpy()), shape)
+    if protected is not None:
+        weight[protected] = 0
     sheet &= ~finger
     weight[fold | finger | spread(foreign_small(shade_small(small)), shape)] = 0
     if not bool(weight.any()):

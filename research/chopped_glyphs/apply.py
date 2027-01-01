@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 import hashlib
 from pathlib import Path
@@ -23,6 +23,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from ink_glare import bleed_guard, raster
 from ink_glare.detect import ink_depth
 from ink_glare.restore_folder import write_jpeg
 
@@ -50,6 +51,8 @@ class Page:
     after: Array
     words: list[Word]
     library: Library
+    protected: tuple[bleed_guard.Box, ...] = ()
+    guard: raster.Protection = field(default_factory=raster.Protection)
 
 
 def open_page(name: str, source: Path = EKO, done: Path = EKO_DONE, work: Path | None = None) -> Page:
@@ -59,8 +62,21 @@ def open_page(name: str, source: Path = EKO, done: Path = EKO_DONE, work: Path |
     if work is not None:
         mark = hashlib.sha256((done / f"{name}.jpg").read_bytes()).hexdigest()[:12]
         cache = work / f"{name}_{mark}.json"
-    words = [w for w in find_words(before, after)[0] if w.suspect]
-    return Page(name, before, after, words, letters_of(after, cache))
+    table = done / bleed_guard.TABLE
+    path = source / f"{name}.jpg"
+    protected = bleed_guard.load(table, [path])[path] if table.exists() else ()
+    contours = done / raster.TABLE
+    guard = raster.from_source(before, path, contours if contours.exists() else None)
+    if guard.mask is not None:
+        mark = hashlib.sha256(guard.mask).hexdigest()[:16]
+        cache = cache.with_stem(f"{cache.stem}_raster_{mark}")
+    visible = guard.hide(after)
+    words = [
+        w
+        for w in find_words(guard.hide(before), visible)[0]
+        if w.suspect and not guard.intersects(w.box) and not bleed_guard.intersects(w.box, protected)
+    ]
+    return Page(name, before, after, words, letters_of(visible, cache), protected, guard)
 
 
 def read_words(
@@ -145,6 +161,8 @@ def restore_page(page: Page, rows: Sequence[dict[str, Any]], model: str) -> tupl
         weakest = min((letter.margin for letter in good), default=0.0)
         why = [f"два чтения, краска за букву (худший запас {weakest:.0f})"] if good else []
         notes.append([*note, text, done, left, verdict, "; ".join(why + [f"{b.char}: {b.why}" for b in bad]), model])
+    bleed_guard.preserve(page.before, out, page.protected, layer)
+    page.guard.preserve(page.before, out, layer)
     return out, layer, notes
 
 

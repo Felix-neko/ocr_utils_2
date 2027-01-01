@@ -117,7 +117,7 @@ def test_region_required_and_guide_inside_it() -> None:
 def test_zones5_only_outside_graphics(monkeypatch: pytest.MonkeyPatch) -> None:
     source = _drawing()
     local, _ = line_art.repair(source, [BOX])
-    monkeypatch.setattr(line_art, "restore_fast", lambda image: (np.zeros_like(image), None))
+    monkeypatch.setattr(line_art, "restore_fast", lambda image, **kwargs: (np.zeros_like(image), None))
     mixed, mask = line_art.repair(source, [BOX], zones5=True)
     assert np.array_equal(local[10:105, 10:230], mixed[10:105, 10:230])
     assert np.all(mask[105:] == 63)

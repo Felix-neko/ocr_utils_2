@@ -20,12 +20,14 @@ if not __package__:
 from chopped_glyphs.common import LIVE
 from chopped_glyphs.find import Box
 
+from ink_glare import bleed
+from ink_glare.bleed_guard import TABLE
 from ink_glare.color_ink import METHODS
 from ink_glare.detect import Array, ink_depth, without_library_marks
 from ink_glare.residual_context import Context, inspect, primary
 from ink_glare.residual_features import Region, both_regions, measure, split_regions
 from ink_glare.residual_letters import Evidence, adjust, eligible, inspect_word
-from ink_glare.residual_page import fold_line, read_pair
+from ink_glare.residual_page import fold_line, read_protected
 from ocr_utils_2._review import init_worker
 from ocr_utils_2.spread_marks import pages_to_process
 
@@ -294,6 +296,8 @@ def process(
     extra_letters: int = EXTRA_LETTERS,
     context: bool = False,
     color_ink: str | None = None,
+    bleed_rows: list[bleed.Row] | None = None,
+    raster_table: Path | None = None,
 ) -> list[tuple[Page, list[Ranked]]]:
     """Выполнять zones5 один раз на разворот, до разделения сторон."""
     if hybrid is None:
@@ -302,9 +306,9 @@ def process(
     sides = pages_to_process(path)
     if not sides:
         return []
-    before, after, _ = read_pair(path, color_ink=color_ink) if color_ink else read_pair(path)
+    before, after, _, guard = read_protected(path, color_ink=color_ink, raster_table=raster_table)
     line = fold_line(before) if sides != ["whole"] else np.zeros(2)
-    before, after = without_library_marks(path, before, after)
+    before, after = without_library_marks(path, guard.hide(before), guard.hide(after))
     if hybrid:
         size, plain, tilted, depth = both_regions(before, after)
         regions = split_regions(plain, line, sides)
@@ -314,6 +318,16 @@ def process(
         depth = ink_depth(after)[0] if v2 else None
     result = []
     for side in sides:
+        if guard.mask is not None:
+            regions[side] = [r for r in regions[side] if not guard.intersects(r.box)]
+            if hybrid:
+                alternatives[side] = [r for r in alternatives[side] if not guard.intersects(r.box)]
+        if bleed_rows is not None:
+            # Дубль бывает и в словах без разрывов. Оцениваем рамки до ограничения длины листа.
+            boxes = [r.box for r in regions[side]]
+            if hybrid:
+                boxes.extend(r.box for r in alternatives[side])
+            bleed_rows.extend(bleed.report(out, f"{number:06d}", path, side, before, after, boxes, color_ink))
         ranked = rank(regions[side], size)
         selection = None
         if hybrid:
@@ -336,6 +350,23 @@ def process(
             )
         )
     return result
+
+
+def _job(
+    job: tuple[int, Path, Path], args: argparse.Namespace
+) -> tuple[list[tuple[Page, list[Ranked]]], list[bleed.Row]]:
+    checks: list[bleed.Row] = []
+    pages = process(
+        job,
+        v2=args.mode == "v2",
+        hybrid=args.mode == "hybrid",
+        extra_letters=args.extra_letters,
+        context=args.context,
+        color_ink=args.color_ink,
+        raster_table=args.raster,
+        bleed_rows=checks if args.bleed else None,
+    )
+    return pages, checks
 
 
 def tables(out: Path, rows: list[tuple[Page, list[Ranked]]], *, hybrid: bool = True) -> None:
@@ -464,7 +495,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--color-ink", nargs="?", const="edges", choices=METHODS, help="Цветная печать CPU, эксперимент"
     )
+    parser.add_argument("--raster", type=Path, help="Таблица контуров растра")
     parser.add_argument("--workers", type=int, default=3)
+    parser.add_argument("--bleed", action="store_true", help="Отдельный отсмотр усиления посторонней печати")
     parser.add_argument(
         "--context", action="store_true", help="Вынести вырезки без соседних букв или возле черты сгиба в резерв"
     )
@@ -515,17 +548,17 @@ def main() -> None:
     hybrid = args.mode == "hybrid"
     args.out.mkdir(parents=True, exist_ok=True)
     jobs = [(i, path, args.out) for i, path in enumerate(args.paths, 1)]
+    # Не пересылать полный список путей на каждый кадр при пакетном поиске.
+    options = argparse.Namespace(**{key: value for key, value in vars(args).items() if key not in {"paths", "sources"}})
     with ProcessPoolExecutor(args.workers, mp_context=mp.get_context("forkserver"), initializer=init_worker) as pool:
-        worker = partial(
-            process,
-            v2=args.mode == "v2",
-            hybrid=hybrid,
-            extra_letters=args.extra_letters,
-            context=args.context,
-            color_ink=args.color_ink,
-        )
-        rows = [item for group in pool.map(worker, jobs) for item in group]
+        rows = []
+        checks = []
+        for pages, reviewed in pool.map(partial(_job, args=options), jobs):
+            rows.extend(pages)
+            checks.extend(reviewed)
     tables(args.out, rows, hybrid=hybrid)
+    if args.bleed:
+        bleed.write_table(args.out / TABLE, checks)
 
 
 if __name__ == "__main__":

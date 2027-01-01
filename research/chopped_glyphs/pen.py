@@ -27,6 +27,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from ink_glare import bleed_guard
 from ink_glare.detect import ink_depth
 from ink_glare.restore_folder import write_jpeg
 
@@ -536,6 +537,8 @@ def restore(
         out[view] = paint(out[view], added, paper[view], ink_colour(page.after[view], after[view]))
         layer[view] = np.maximum(layer[view], added)
         results.append(drawn)
+    bleed_guard.preserve(page.before, out, page.protected, layer)
+    page.guard.preserve(page.before, out, layer)
     return out, layer, results
 
 

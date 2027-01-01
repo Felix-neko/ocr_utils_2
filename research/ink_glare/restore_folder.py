@@ -21,10 +21,12 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from ink_glare import bleed_guard, raster
 from ink_glare.color_ink import METHODS
 from ink_glare.detect import Array, find_glare
 from ink_glare.restore_fast import keep_heap, restore_fast
 from ocr_utils_2._review import init_worker
+from ocr_utils_2._sidecar import file_sha256
 
 LIVE = Path("/mnt/dump3/yandex_disk_linux_baby_zergling")
 # Каждому нужно около 2 ГБ видеопамяти.
@@ -40,15 +42,21 @@ def start(packages: str) -> None:
         sys.path.append(packages)
 
 
-def fixed(bgr: Array, packages: str, color_ink: str | None = None, source: Path | None = None) -> Array:
+def fixed(
+    bgr: Array,
+    packages: str,
+    color_ink: str | None = None,
+    source: Path | None = None,
+    guard: raster.Protection | None = None,
+) -> Array:
     """``zones5`` на видеокарте или на процессоре."""
     if not packages:
-        return restore_fast(bgr, color_ink=color_ink, source=source)[0]
+        return restore_fast(bgr, color_ink=color_ink, source=source, guard=guard)[0]
     if color_ink:
         raise ValueError("Цветная печать поддерживается только CPU")
     from ink_glare.restore_cuda import restore_cuda
 
-    return restore_cuda(bgr)[0]
+    return restore_cuda(bgr, guard)[0]
 
 
 def write_jpeg(path: Path, bgr: Array, quality: int, source: Image.Image | None = None) -> None:
@@ -60,9 +68,9 @@ def write_jpeg(path: Path, bgr: Array, quality: int, source: Image.Image | None 
     draft.replace(path)
 
 
-def one(job: tuple[Path, Path, str, str | None]) -> Row:
+def one(job: tuple[Path, Path, str, str | None, tuple[bleed_guard.Box, ...]]) -> Row:
     """Один кадр: имя, тяжесть до и после, доля изменённых пикселей, %."""
-    path, out, packages, color_ink = job
+    path, out, packages, color_ink, protected = job
     target, pair, note = (
         out / "результат" / path.name,
         out / ".работа" / path.name,
@@ -74,11 +82,16 @@ def one(job: tuple[Path, Path, str, str | None]) -> Row:
     bgr = cv2.imread(str(path), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
     if bgr is None:
         raise ValueError(f"Кадр не читается: {path}")
-    done = fixed(bgr, packages, color_ink, path)
+    table = out / "результат" / raster.TABLE
+    guard = raster.from_source(bgr, path, table if table.exists() else None)
+    done = fixed(bgr, packages, color_ink, path, guard)
+    if protected:
+        done = done.copy()
+        bleed_guard.preserve(bgr, done, protected)
     share = 100 * float((done != bgr).any(2).mean())
-    before = after = find_glare(bgr).severity()
+    before = after = find_glare(bgr, guard).severity()
     if share > 0:
-        after = find_glare(done).severity()
+        after = find_glare(done, guard).severity()
         with Image.open(path) as source:
             write_jpeg(target, done, 98, source)
         gap = np.full((bgr.shape[0], 40, 3), (0, 0, 255), np.uint8)
@@ -89,7 +102,15 @@ def one(job: tuple[Path, Path, str, str | None]) -> Row:
     return path.name, before, after, share
 
 
-def main(folder: Path, out: Path, packages: str = "", *, color_ink: str | None = None) -> None:
+def main(
+    folder: Path,
+    out: Path,
+    packages: str = "",
+    *,
+    color_ink: str | None = None,
+    reviewed: Path | None = None,
+    raster_table: Path | None = None,
+) -> None:
     """Обрабатывает папку и раскладывает пары по тяжести."""
     if out.resolve().is_relative_to(LIVE):
         raise ValueError("Выход нельзя класть на Яндекс.Диск")
@@ -97,18 +118,32 @@ def main(folder: Path, out: Path, packages: str = "", *, color_ink: str | None =
         raise ValueError("Цветная печать поддерживается только CPU")
     version = out / ".работа" / "режим.txt"
     method = color_ink or "zones5"
+    paths = sorted(folder.glob("*.jpg"))
+    protected = {}
+    if reviewed is not None:
+        if packages:
+            raise ValueError("Отсмотр просвечивания выполнен для CPU")
+        protected = bleed_guard.load(reviewed, paths, method)
+        method += "-" + file_sha256(reviewed)
+    method += "-whole-art-v1-raster-v1"
+    if raster_table is not None:
+        method += "-" + file_sha256(raster_table)
     previous = version.read_text() if version.exists() else "zones5"
     if previous != method and out.exists() and any(out.iterdir()):
         raise ValueError("Выберите отдельную папку для другого варианта zones5")
-    paths = sorted(folder.glob("*.jpg"))
     for name in ("результат", ".работа", "было-стало"):
         (out / name).mkdir(parents=True, exist_ok=True)
     version.write_text(method)
+    if raster_table is not None:
+        shutil.copyfile(raster_table, out / "результат" / raster.TABLE)
+    if reviewed is not None:
+        shutil.copyfile(reviewed, out / "результат" / bleed_guard.TABLE)
     pool = ProcessPoolExecutor(
         WORKERS, mp_context=mp.get_context("forkserver"), initializer=start, initargs=(packages,)
     )
     with pool:
-        rows = sorted(pool.map(one, [(p, out, packages, color_ink) for p in paths]), key=lambda r: -r[1])
+        jobs = [(p, out, packages, color_ink, protected.get(p, ())) for p in paths]
+        rows = sorted(pool.map(one, jobs), key=lambda r: -r[1])
     with (out / "список.csv").open("w", newline="") as fh:
         writer = csv.writer(fh)
         writer.writerow(["место", "кадр", "тяжесть_до", "тяжесть_после", "изменено_пикселей_%"])
@@ -126,8 +161,12 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("packages", nargs="?", default="")
+    parser.add_argument("--reviewed", type=Path, help="Проверенная таблица просвечивание.csv из residual --bleed")
     parser.add_argument(
         "--color-ink", nargs="?", const="edges", choices=METHODS, help="Цветная печать CPU, эксперимент"
     )
+    parser.add_argument("--raster", type=Path, help="Таблица контуров растра")
     args = parser.parse_args()
-    main(args.folder, args.out, args.packages, color_ink=args.color_ink)
+    main(
+        args.folder, args.out, args.packages, color_ink=args.color_ink, reviewed=args.reviewed, raster_table=args.raster
+    )

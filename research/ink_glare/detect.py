@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from ink_glare import raster
 from ocr_utils_2.library_marks import erase_pieces
 from ocr_utils_2.library_marks.refine import pieces_mask
 
@@ -184,10 +185,11 @@ def glare_tiles(depth: Array, sheet: Array) -> GlareTiles:
     return GlareTiles(share.astype(np.float32), count)
 
 
-def find_glare(bgr: Array) -> GlareMap:
+def find_glare(bgr: Array, guard: raster.Protection | None = None) -> GlareMap:
     """Где краска бликует: середины штрихов посветлели и посинели, причём сразу у нескольких букв."""
     depth, paper = ink_depth(bgr)
     sheet = sheet_mask(bgr, paper) & ~picture_mask(bgr, depth)
+    (guard or raster.detect_protection(bgr)).clear(sheet)
     smooth = cv2.GaussianBlur(depth, (0, 0), 0.7)
     mask = ((smooth > INK_DEPTH) & sheet).astype(np.uint8)
     distance = cv2.distanceTransform(mask, cv2.DIST_L2, 3)

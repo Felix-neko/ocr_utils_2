@@ -14,6 +14,7 @@ from numpy.typing import NDArray
 import torch
 from torch.nn import functional
 
+from ink_glare import illustrations, raster
 from ink_glare.detect_cuda import CUDA, FAR, blur, dilate, find_zone_cuda
 from ink_glare.restore import (
     MAX_RADIUS,
@@ -219,10 +220,11 @@ def clean_tone(darker: Tensor, low: Tensor, high: Tensor) -> Tensor:
 
 
 @torch.inference_mode()
-def restore_cuda(bgr: Array) -> tuple[Array, Array]:
+def restore_cuda(bgr: Array, guard: raster.Protection | None = None) -> tuple[Array, Array]:
     """То же, что ``restore(bgr, "zones5")``: исправленный кадр и вес зоны."""
     result = bgr.copy()
-    zone = find_zone_cuda(bgr)
+    guard = guard or raster.detect_protection(bgr)
+    zone = find_zone_cuda(bgr, guard)
     if zone is None:
         return result, np.zeros(bgr.shape[:2], np.float32)
     weight = zone.weight.cpu().numpy()
@@ -279,4 +281,6 @@ def restore_cuda(bgr: Array) -> tuple[Array, Array]:
         final = torch.where(share > 0, mixed, gentle).clamp(0, 255).byte()
         final = final[:, box[0] - outer[0] : box[1] - outer[0], box[2] - outer[2] : box[3] - outer[2]]
         result[_cut(box)] = final.permute(1, 2, 0).contiguous().cpu().numpy()
+    illustrations.finish(bgr, result, weight)
+    guard.preserve(bgr, result, weight)
     return result, weight

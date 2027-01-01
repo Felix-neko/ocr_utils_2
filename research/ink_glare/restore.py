@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from ink_glare import illustrations, raster
 from ink_glare.detect import (
     CELL,
     GLARE_SCORE,
@@ -52,9 +53,9 @@ def zone_weight(pale: Array, shape: tuple[int, int], spots: Array | None = None)
     )
 
 
-def spot_tiles(bgr: Array) -> Array:
+def spot_tiles(bgr: Array, guard: raster.Protection | None = None) -> Array:
     """Вес зоны по ``find_glare``: узкий блик среди здоровых букв доля светлых середин не замечает."""
-    score = np.nan_to_num(find_glare(bgr).score)
+    score = np.nan_to_num(find_glare(bgr, guard).score)
     _, labels = cv2.connectedComponents((score >= NORMAL_SCORE).astype(np.uint8), connectivity=8)
     seeds = np.unique(labels[score >= GLARE_SCORE])
     found = np.isin(labels, seeds[seeds > 0]).astype(np.uint8)
@@ -751,11 +752,14 @@ def restore(bgr: Array, variant: str, predicted: Array | None = None) -> tuple[A
     depth, paper = ink_depth(bgr)
     if variant in ("zones4", "zones4b", "zones5"):
         sheet = text_sheet(bgr, depth, paper)
-        spots = spot_tiles(bgr) if variant == "zones5" else None
+        guard = raster.detect_protection(bgr) if variant == "zones5" else raster.Protection()
+        guard.clear(sheet)
+        spots = spot_tiles(bgr, guard) if variant == "zones5" else None
         weight = zone_weight(glare_tiles(np.where(sheet, depth, 0), sheet).pale, depth.shape, spots)
         weight = np.where(fold_shadow(paper), 0, weight).astype(np.float32)
         if variant == "zones5":
             finger = finger_mask(bgr)
+            guard.clear(weight)
             sheet &= ~finger
             weight = np.where(finger, 0, weight).astype(np.float32)
         strength = glare_strength(depth, sheet, worst=True)
@@ -767,6 +771,9 @@ def restore(bgr: Array, variant: str, predicted: Array | None = None) -> tuple[A
         fixed = zones_by_glare(
             bgr, depth, sheet, weight, gentle, strength, bridge=variant == "zones4b", whiten=variant != "zones5"
         )
+        if variant == "zones5":
+            illustrations.finish(bgr, fixed, weight)
+            guard.preserve(bgr, fixed, weight)
         return fixed, weight
     sheet = sheet_mask(bgr, paper) & ~picture_mask(bgr, depth)
     pale = glare_tiles(depth, sheet).pale

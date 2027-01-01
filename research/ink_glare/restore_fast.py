@@ -16,6 +16,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ink_glare import color_ink as colors
+from ink_glare import illustrations, raster
 from ink_glare.detect import glare_tiles, ink_depth
 from ink_glare.restore import (
     MAX_RADIUS,
@@ -296,11 +297,14 @@ def clean_tone(darker: Array, low: Array, high: Array) -> Array:
     return np.asarray((1 - np.clip((darker - low) / (high - low), 0, 1)) ** USER_POWER, np.float32)
 
 
-def find_zone(bgr: Array) -> tuple[Array, Array, Array]:
+def find_zone(bgr: Array, guard: raster.Protection | None = None) -> tuple[Array, Array, Array]:
     """Глубина краски, рабочий лист без пальцев и вес зоны блика."""
     depth, paper = ink_depth(bgr)
     sheet = text_sheet(bgr, depth, paper)
-    weight = zone_weight(glare_tiles(np.where(sheet, depth, 0), sheet).pale, depth.shape, spot_tiles(bgr))
+    guard = guard or raster.detect_protection(bgr)
+    guard.clear(sheet)
+    weight = zone_weight(glare_tiles(np.where(sheet, depth, 0), sheet).pale, depth.shape, spot_tiles(bgr, guard))
+    guard.clear(weight)
     if weight.any():
         finger = finger_mask(bgr)
         sheet &= ~finger
@@ -312,28 +316,32 @@ def find_zone(bgr: Array) -> tuple[Array, Array, Array]:
 
 
 def restore_fast(
-    bgr: Array, coarse: bool = False, *, color_ink: str | None = None, source: Path | None = None
+    bgr: Array,
+    coarse: bool = False,
+    *,
+    color_ink: str | None = None,
+    source: Path | None = None,
+    guard: raster.Protection | None = None,
 ) -> tuple[Array, Array]:
     """CPU zones5. В эксперименте цветные буквы обрабатываются отдельно от чёрных."""
-    if color_ink is None:
-        return _mono(bgr, coarse)
-    if color_ink not in colors.METHODS:
+    if color_ink is not None and color_ink not in colors.METHODS:
         raise ValueError(f"Неизвестный метод {color_ink}")
-    groups = colors.paragraphs(bgr, source)
-    mono, weight = _mono(bgr, coarse)
-    if not groups:
-        return mono, weight
-    fixed, support = colors.apply(bgr, mono, groups, color_ink)
-    weight[support] = np.any(fixed[support] != bgr[support], axis=1)
+    guard = guard or raster.detect_protection(bgr)
+    fixed, weight = _mono(bgr, coarse, guard)
+    if color_ink is not None and (groups := colors.paragraphs(guard.hide(bgr), source)):
+        fixed, support = colors.apply(bgr, fixed, groups, color_ink)
+        weight[support] = np.any(fixed[support] != bgr[support], axis=1)
+    illustrations.finish(bgr, fixed, weight)
+    guard.preserve(bgr, fixed, weight)
     return fixed, weight
 
 
-def _mono(bgr: Array, coarse: bool = False) -> tuple[Array, Array]:
+def _mono(bgr: Array, coarse: bool, guard: raster.Protection) -> tuple[Array, Array]:
     """То же, что ``restore(bgr, "zones5")``: исправленный кадр и вес зоны.
 
     ``coarse`` — широкие размытия (шум бумаги, край зоны) считать вчетверо мельче; это уже приближение.
     """
-    depth, sheet, weight = find_zone(bgr)
+    depth, sheet, weight = find_zone(bgr, guard)
     result = bgr.copy()
     active = weight > 0
     if not active.any():
