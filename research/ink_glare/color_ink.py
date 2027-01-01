@@ -9,14 +9,20 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from ink_glare import pale_ink, raster
 from ink_glare.color_bridges import hairlines
-from ink_glare.detect import Array
+from ink_glare.detect import Array, fold_line
 from ocr_utils_2.library_marks import erase_pieces
 from ocr_utils_2.library_marks.refine import pieces_mask
 from ocr_utils_2.spread_defects.gutter import find_fold
 from ocr_utils_2.spread_marks import pages_to_process
 
 METHODS = ("edges", "mean")
+
+
+def version(method: str | None) -> str:
+    """Не переиспользовать кадры и решения по просвечиванию от прежнего цветного режима."""
+    return f"{method}-pale-v1" if method else "zones5"
 
 
 @dataclass(frozen=True)
@@ -465,3 +471,53 @@ def apply(source: Array, base: Array, blocks: list[Paragraph], method: str) -> t
         out[rect][support] = fixed[support]
         mask[rect] |= support
     return out, mask
+
+
+def pale_pass(
+    source: Array,
+    baseline: Array,
+    support: Array,
+    path: Path | None,
+    guard: raster.Protection,
+    blocked: tuple[raster.Box, ...] = (),
+) -> tuple[Array, Array, list[pale_ink.Decision]]:
+    """Проверить даже строки без тёмных ядер. Вернуть только дополнительную маску в координатах JPEG.
+
+    Строки и образцы в журнале видны после EXIF. Старые цветные буквы могут давать образец,
+    но не перекрашиваются. Запреты скрываем и от детектора, и от переноса цвета.
+    """
+    sides = pages_to_process(path) if path is not None else ["whole"]
+    if not sides:
+        return baseline, np.zeros_like(support), []
+    skip = _exclusion(path, support) if path is not None else None
+    if skip is None:
+        skip = np.zeros_like(support)
+    if guard.mask is not None:
+        skip |= guard.mask
+    for x, y, w, h in blocked:
+        skip[y : y + h, x : x + w] = True
+    page, base, old = source, baseline, support
+    if path is not None:
+        _, (page, base, old, skip) = raster.orient(path, raster.Protection(), page, base, old, skip)
+    height, width = page.shape[:2]
+    spans = [(0, width)]
+    if sides != ["whole"] and (len(sides) == 1 or width > height):
+        line = fold_line(page)
+        if len(sides) == 1:
+            edge = np.polyval(line, np.arange(height))[:, None]
+            left = np.arange(width) < edge
+            skip = skip | (left if sides == ["right"] else ~left)
+        else:
+            split = int(np.clip(round(np.polyval(line, height / 2)), 1, width - 1))
+            spans = [(0, split), (split, width)]
+    visible = raster.Protection(skip if skip.any() else None).hide(page)
+    protected = old | skip
+    fixed, total, decisions = pale_ink.supplement(visible, base, protected, spans=spans)
+    if not decisions:
+        return baseline, np.zeros_like(support), []
+    extra = total & ~protected
+    if path is not None:
+        _, (fixed, extra) = raster.orient(path, raster.Protection(), fixed, extra, inverse=True)
+    if not fixed.flags.writeable:
+        fixed = fixed.copy()
+    return fixed, extra, decisions

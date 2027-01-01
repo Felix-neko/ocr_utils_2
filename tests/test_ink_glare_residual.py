@@ -171,7 +171,7 @@ def test_word_centres_follow_sloping_fold() -> None:
 
 def test_fold_falls_back_to_central_band(monkeypatch: pytest.MonkeyPatch) -> None:
     estimates = iter([(np.array([0.0, 15.0]), 0.0), (np.array([0.0, 18.0]), 0.0)])
-    monkeypatch.setattr(residual_page, "find_fold", lambda gray: next(estimates))
+    monkeypatch.setattr("ink_glare.detect.find_fold", lambda gray: next(estimates))
     line = residual_page.fold_line(np.zeros((40, 100, 3), np.uint8))
     assert line.tolist() == [0.0, 50.0]
 

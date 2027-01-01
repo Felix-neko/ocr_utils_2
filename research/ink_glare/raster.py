@@ -268,10 +268,14 @@ def load_areas(path: Path, shape: tuple[int, ...], table: Path) -> list[Area]:
     return areas
 
 
-def orient(path: Path, guard: Protection, *images: Array) -> tuple[Protection, tuple[Array, ...]]:
-    """Применить один поворот EXIF к картинкам и к уже рассчитанной маске."""
+def orient(
+    path: Path, guard: Protection, *images: Array, inverse: bool = False
+) -> tuple[Protection, tuple[Array, ...]]:
+    """Применить поворот EXIF к картинкам и маске или вернуть их в координаты JPEG."""
     with Image.open(path) as source:
         orientation = source.getexif().get(274, 1)
+    if inverse and orientation in (6, 8):
+        orientation = 14 - orientation
     transform = {
         2: Image.Transpose.FLIP_LEFT_RIGHT,
         3: Image.Transpose.ROTATE_180,

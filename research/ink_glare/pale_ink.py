@@ -1,8 +1,8 @@
-"""Проверка защиты бледной красной печати отдельно от рабочего zones5. Координаты после EXIF."""
+"""Дополнительная защита бледной красной печати в цветной zones5. Координаты после EXIF."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
@@ -60,7 +60,9 @@ def _line(
 ) -> Line | None:
     paper = _paper(src, depth)
     usable = ink & (paper.min(axis=2) > 160)
-    if usable.sum() < 280:
+    # На красной заливке несколько светлых просветов дают ложный цвет всей строки.
+    # Требуем, чтобы локальная бумага была видна хотя бы под половиной следов букв.
+    if usable.sum() < max(280, 0.5 * ink.sum()):
         return None
     middle, level = np.percentile(depth[usable], [50, 85])
     core = usable & (depth >= middle)
@@ -69,6 +71,8 @@ def _line(
     changes = np.stack((red - green, red - blue), axis=1) * 255
     rg, rb = np.median(changes, axis=0)
     if rg < 3 or rb < 0:
+        return None
+    if np.median(np.ptp(paper[core], axis=1)) > 52:
         return None
     consistency = np.mean((changes[:, 0] > 2.5) & (changes[:, 1] > 0))
     # Оцениваем пигмент на середине распределения. В тенях глубокий чёрный срезает оттенок.
@@ -149,6 +153,44 @@ def exemplar(line: Line, references: list[Line]) -> Line | None:
     return min(candidates, key=lambda a: a[0])[1] if candidates else None
 
 
+def _extend(source: Array, depth: Array, line: Line, span: tuple[int, int]) -> Line:
+    """Дойти до края слова, если слипшиеся буквы не прошли отбор компонент по размеру."""
+    x, y, w, h = line.box
+    step = round(1.5 * line.size)
+
+    def follow(start: int, direction: int) -> int:
+        edge = start
+        # Далеко от опор экстраполяция наклона может попасть уже в другую строку.
+        for _ in range(8):
+            end = min(span[1], max(span[0], edge + direction * step))
+            a, b = sorted((edge, end))
+            if b - a < line.size / 2:
+                break
+            axis = line.center + (np.arange(a, b) - x) * line.slope
+            top = max(0, int(axis.min() - line.size))
+            rect = np.s_[top : int(axis.max() + line.size), a:b]
+            d = depth[rect]
+            band = abs(np.arange(top, top + len(d))[:, None] - axis) < 0.68 * line.size
+            ink = band & (d >= 27)
+            if ink.sum() < 0.05 * line.size**2 or np.percentile(d[ink], 85) > 1.5 * line.depth:
+                break
+            paper = _paper(source[rect], d)[ink]
+            if np.median(paper.min(1)) < 160:
+                break
+            blue, green, red = (source[rect][ink] / paper.clip(1)).T
+            if np.median(red - green) < 4 / 255 or np.median(red - blue) < 2 / 255:
+                break
+            edge = end
+        return edge
+
+    left, right = follow(x, -1), follow(x + w, 1)
+    dy1 = (left - x) * line.slope
+    dy2 = (right - x - w) * line.slope
+    top = max(0, y + int(np.floor(min(dy1, dy2))))
+    bottom = min(len(source), y + h + int(np.ceil(max(dy1, dy2))))
+    return replace(line, box=(left, top, right - left, bottom - top), center=line.center + dy1)
+
+
 def _restore(
     source: Array,
     depth: Array,
@@ -191,6 +233,12 @@ def _restore(
         width = max(13, round(line.size * 0.38) | 1)
         floor = cv2.morphologyEx(d, cv2.MORPH_OPEN, np.ones((width, width), np.uint8))
         trace = cv2.subtract(d, floor).astype(np.float32)
+        # Белый ореол у штриха даёт ложную глубину на всей площади окна максимума.
+        # Ограничиваем усиление по перепаду с мягким фоном без одиночных светлых пиков.
+        gray = cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY)
+        soft = cv2.GaussianBlur(gray, (0, 0), max(1.5, line.size * 0.075))
+        local = cv2.dilate(soft, np.ones((width, width), np.uint8))
+        trace = np.minimum(trace, cv2.subtract(local, gray).astype(np.float32) * 1.6)
         alpha = np.clip((cv2.GaussianBlur(trace, (5, 5), 1.15) - 7) / (line.depth * 0.60 - 7), 0, 1)
         alpha = alpha * alpha * (3 - 2 * alpha)
         target = paper * (1 - alpha[:, :, None] * (1 - donor.tone))
@@ -220,33 +268,34 @@ def supplement(
     paper = cv2.dilate(gray, np.ones((25, 25), np.uint8))
     depth = cv2.subtract(paper, gray)
     depth[paper <= 168] = 0
-    references = []
-    paragraphs = []
-    samples = []
+    targets = []
     for left, right in spans:
         if not 0 <= left < right <= source.shape[1]:
             raise ValueError("Полоса за границами разворота")
         patch = source[:, left:right]
         d = depth[:, left:right]
         lines = [line for line in _scan(patch, d, 27, left) if line.depth < 102]
-        paragraphs.append(lines)
-        dense = [line for line in _scan(patch, d, 70, left) if line.dense]
-        samples.append(dense)
-        references.extend(dense)
+        for line in lines:
+            neighbor = any(_neighbors(line, b) and b.warm for b in lines)
+            warm = line.warm and (neighbor or (line.letters >= 12 and min(line.hue) > 6))
+            if warm or (neighbor and line.hue[0] >= 4 and line.consistent > 0.5):
+                targets.append((line, (left, right)))
+    # На большинстве страниц брать образец не для чего. Пропускаем второй проход и копии всего кадра.
+    if not targets:
+        return baseline, protected, []
+    samples = []
+    for left, right in spans:
+        candidates = _scan(source[:, left:right], depth[:, left:right], 70, left) if borrow else []
+        samples.append([line for line in candidates if line.dense])
+    references = [line for group in samples for line in group]
     output = baseline.copy()
     support = protected.copy()
     decisions = []
-    for span, lines in zip(spans, paragraphs, strict=True):
-        for line in lines:
-            neighbors = [b for b in lines if _neighbors(line, b) and b.warm]
-            if not (
-                (line.warm and (neighbors or (line.letters >= 12 and min(line.hue) > 6)))
-                or (neighbors and line.hue[0] >= 4 and line.consistent > 0.5)
-            ):
-                continue
-            donor = exemplar(line, references) if borrow else None
-            changed = _restore(source, depth, protected, output, support, line, donor, span)
-            decisions.append(Decision(line, donor, changed))
+    for line, span in targets:
+        donor = exemplar(line, references)
+        line = _extend(source, depth, line, span)
+        changed = _restore(source, depth, protected, output, support, line, donor, span)
+        decisions.append(Decision(line, donor, changed))
     # У сохраняемого образца тоже не должно быть почерневших фрагментов после исходной обработки.
     used = [d.donor for d in decisions if d.donor is not None]
     for span, lines in zip(spans, samples, strict=True):

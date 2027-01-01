@@ -17,11 +17,8 @@ if not __package__:
 
 from chopped_glyphs.common import safe_output
 
-from ink_glare import color_ink
-from ink_glare.detect import without_library_marks
-from ink_glare.pale_ink import supplement
-from ink_glare.restore_fast import restore_fast
-from ocr_utils_2.spread_marks import pages_to_process
+from ink_glare import color_ink, illustrations, raster
+from ink_glare.restore_fast import _mono
 
 LABELS = Path(__file__).with_name("pale_ink.csv")
 
@@ -33,28 +30,26 @@ def evaluate(path: Path, trial: Path, samples: list[dict[str, str]], out: Path) 
             raise ValueError(f"Контроль требует неповёрнутый кадр {path}")
     if (src := cv2.imread(str(path))) is None:
         raise ValueError(f"Нет кадра {path}")
+    guard = raster.detect_protection(src)
+    blocks = color_ink.paragraphs(guard.hide(src), path)
     if trial.exists():
         base = cv2.imread(str(trial))
         if base is None or base.shape != src.shape:
             raise ValueError(f"Непригодный результат {trial}")
+        old = np.zeros(src.shape[:2], bool)
+        for block in blocks:
+            for item in (*block.punctuation, *block.protection):
+                old[item.rect] |= item.letters
+            old[block.rect] |= color_ink.estimate(src[block.rect], block, "edges", base[block.rect])[1]
     else:
-        base = restore_fast(src, color_ink="edges", source=path)[0]
-    old = np.zeros(src.shape[:2], bool)
-    for block in color_ink.paragraphs(src, path):
-        for item in (*block.punctuation, *block.protection):
-            old[item.rect] |= item.letters
-        old[block.rect] |= color_ink.estimate(src[block.rect], block, "edges", base[block.rect])[1]
-    (masked,) = without_library_marks(path, src)
-    if masked is not src:
-        old |= np.any(masked != src, axis=2)
-    width = src.shape[1]
-    sides = pages_to_process(path)
-    spans = (
-        [(0, width)]
-        if sides == ["whole"]
-        else [(0, width // 2) if side == "left" else (width // 2, width) for side in sides]
-    )
-    result, new, decisions = supplement(masked, base, old, spans=spans)
+        # Нельзя сравнивать новую версию с ней самой при отсутствии старого PNG.
+        mono, weight = _mono(src, False, guard)
+        base, old = color_ink.apply(src, mono, blocks, "edges")
+        weight[old] = np.any(base[old] != src[old], axis=1)
+        illustrations.finish(src, base, weight)
+        guard.preserve(src, base, weight)
+    result, extra, decisions = color_ink.pale_pass(src, base, old, path, guard)
+    new = old | extra
     delta = (result != base).any(2)
     if np.any(delta & (old | ~new)):
         raise ValueError(f"Изменение вне новой защиты {path}")

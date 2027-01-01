@@ -21,8 +21,9 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ink_glare import bleed_guard, raster
+from ink_glare import bleed_guard, pale_ink, raster
 from ink_glare.color_ink import METHODS
+from ink_glare.color_ink import version as color_version
 from ink_glare.detect import Array, find_glare
 from ink_glare.restore_fast import keep_heap, restore_fast
 from ocr_utils_2._review import init_worker
@@ -48,10 +49,15 @@ def fixed(
     color_ink: str | None = None,
     source: Path | None = None,
     guard: raster.Protection | None = None,
+    blocked: tuple[bleed_guard.Box, ...] = (),
+    decisions: list[pale_ink.Decision] | None = None,
 ) -> Array:
     """``zones5`` на видеокарте или на процессоре."""
     if not packages:
-        return restore_fast(bgr, color_ink=color_ink, source=source, guard=guard)[0]
+        result, _ = restore_fast(
+            bgr, color_ink=color_ink, source=source, guard=guard, blocked=blocked, decisions=decisions
+        )
+        return result
     if color_ink:
         raise ValueError("Цветная печать поддерживается только CPU")
     from ink_glare.restore_cuda import restore_cuda
@@ -76,7 +82,8 @@ def one(job: tuple[Path, Path, str, str | None, tuple[bleed_guard.Box, ...]]) ->
         out / ".работа" / path.name,
         out / ".работа" / f"{path.name}.txt",
     )
-    if target.exists() and note.exists():
+    log = note.with_suffix(".csv")
+    if target.exists() and note.exists() and (not color_ink or log.exists()):
         before, after, share = map(float, note.read_text().split())
         return path.name, before, after, share
     bgr = cv2.imread(str(path), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
@@ -84,7 +91,17 @@ def one(job: tuple[Path, Path, str, str | None, tuple[bleed_guard.Box, ...]]) ->
         raise ValueError(f"Кадр не читается: {path}")
     table = out / "результат" / raster.TABLE
     guard = raster.from_source(bgr, path, table if table.exists() else None)
-    done = fixed(bgr, packages, color_ink, path, guard)
+    decisions: list[pale_ink.Decision] = []
+    done = fixed(bgr, packages, color_ink, path, guard, protected, decisions)
+    if color_ink:
+        with log.open("w", newline="", encoding="utf-8") as file:
+            writer = csv.writer(file)
+            for entry in decisions:
+                donor = entry.donor
+                action = "усиление" if donor else "образец" if entry.line.dense else "защита"
+                writer.writerow(
+                    [path.name, *entry.line.box, *(donor.box if donor else ("",) * 4), entry.changed, action]
+                )
     if protected:
         done = done.copy()
         bleed_guard.preserve(bgr, done, protected)
@@ -117,7 +134,7 @@ def main(
     if packages and color_ink:
         raise ValueError("Цветная печать поддерживается только CPU")
     version = out / ".работа" / "режим.txt"
-    method = color_ink or "zones5"
+    method = color_version(color_ink)
     paths = sorted(folder.glob("*.jpg"))
     protected = {}
     if reviewed is not None:
@@ -144,6 +161,15 @@ def main(
     with pool:
         jobs = [(p, out, packages, color_ink, protected.get(p, ())) for p in paths]
         rows = sorted(pool.map(one, jobs), key=lambda r: -r[1])
+    if color_ink:
+        with (out / "бледная_краска.csv").open("w", encoding="utf-8-sig", newline="") as file:
+            log = csv.writer(file)
+            log.writerow(
+                ["кадр", "x", "y", "w", "h", "образец_x", "образец_y", "образец_w", "образец_h", "изменено", "действие"]
+            )
+            for path in paths:
+                with (out / ".работа" / f"{path.name}.csv").open(encoding="utf-8", newline="") as part:
+                    log.writerows(csv.reader(part))
     with (out / "список.csv").open("w", newline="") as fh:
         writer = csv.writer(fh)
         writer.writerow(["место", "кадр", "тяжесть_до", "тяжесть_после", "изменено_пикселей_%"])

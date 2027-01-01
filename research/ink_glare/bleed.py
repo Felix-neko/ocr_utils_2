@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 
 from ink_glare.bleed_guard import EMPTY, PENDING, Box, intersects
+from ink_glare.color_ink import version
 from ink_glare.detect import Array
 from ocr_utils_2._sidecar import file_sha256
 
@@ -151,7 +152,7 @@ def report(
     out: Path, key: str, path: Path, side: str, before: Array, after: Array, boxes: Iterable[Box], color_ink: str | None
 ) -> list[Row]:
     """Сохранить пары для отсмотра и связать их с исходником, стороной и режимом."""
-    common = dict(path=str(path), sha256=file_sha256(path), mode=color_ink or "zones5", side=side)
+    common = dict(path=str(path), sha256=file_sha256(path), mode=version(color_ink), side=side)
     hits = screen(before, after, boxes)
     if not hits:
         return [dict(**common, status=EMPTY)]

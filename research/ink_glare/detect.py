@@ -13,6 +13,7 @@ from numpy.typing import NDArray
 from ink_glare import raster
 from ocr_utils_2.library_marks import erase_pieces
 from ocr_utils_2.library_marks.refine import pieces_mask
+from ocr_utils_2.spread_defects.gutter import find_fold
 
 Array = NDArray[Any]
 
@@ -221,3 +222,16 @@ def find_glare(bgr: Array, guard: raster.Protection | None = None) -> GlareMap:
     letters = total(np.unique(np.stack([cell, letter]), axis=1)[0])
     score = total(cell, fade + BLUE_WEIGHT * np.clip(blue, -0.05, 0.2)) / np.maximum(count, 1)
     return GlareMap(np.where((count >= MIN_POINTS) & (letters >= MIN_LETTERS), score, np.nan).astype(np.float32))
+
+
+def fold_line(before: Array) -> Array:
+    """Если сгиб ушёл к наружному краю, уточнить поиск в центральной полосе снимка."""
+    gray = cv2.cvtColor(before, cv2.COLOR_BGR2GRAY)
+    h, w = gray.shape
+    line, cut = find_fold(gray)
+    if abs(np.polyval(line, h / 2) / w - 0.5) > 0.073 or cut > 0.18:
+        margin = round(w * 0.32)
+        central, _ = find_fold(gray[:, margin : w - margin])
+        central[1] += margin
+        return central
+    return line

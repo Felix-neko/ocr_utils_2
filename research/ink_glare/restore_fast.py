@@ -16,7 +16,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ink_glare import color_ink as colors
-from ink_glare import illustrations, raster
+from ink_glare import illustrations, pale_ink, raster
 from ink_glare.detect import glare_tiles, ink_depth
 from ink_glare.restore import (
     MAX_RADIUS,
@@ -322,15 +322,25 @@ def restore_fast(
     color_ink: str | None = None,
     source: Path | None = None,
     guard: raster.Protection | None = None,
+    blocked: tuple[raster.Box, ...] = (),
+    decisions: list[pale_ink.Decision] | None = None,
 ) -> tuple[Array, Array]:
-    """CPU zones5. В эксперименте цветные буквы обрабатываются отдельно от чёрных."""
+    """CPU zones5. В цветном режиме проверяет также бледные строки без плотных ядер."""
     if color_ink is not None and color_ink not in colors.METHODS:
         raise ValueError(f"Неизвестный метод {color_ink}")
     guard = guard or raster.detect_protection(bgr)
     fixed, weight = _mono(bgr, coarse, guard)
-    if color_ink is not None and (groups := colors.paragraphs(guard.hide(bgr), source)):
-        fixed, support = colors.apply(bgr, fixed, groups, color_ink)
-        weight[support] = np.any(fixed[support] != bgr[support], axis=1)
+    if color_ink is not None:
+        groups = colors.paragraphs(guard.hide(bgr), source)
+        if groups:
+            fixed, support = colors.apply(bgr, fixed, groups, color_ink)
+        else:
+            support = np.zeros(bgr.shape[:2], bool)
+        fixed, extra, lines = colors.pale_pass(bgr, fixed, support, source, guard, blocked)
+        if decisions is not None:
+            decisions.extend(lines)
+        affected = support | extra
+        weight[affected] = np.any(fixed[affected] != bgr[affected], axis=1)
     illustrations.finish(bgr, fixed, weight)
     guard.preserve(bgr, fixed, weight)
     return fixed, weight
